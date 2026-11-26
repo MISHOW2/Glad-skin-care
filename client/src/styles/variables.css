@@ -1,0 +1,12 @@
+:root {
+  --cream: #fbf9f5;
+  --white: #fffefc;
+  --terracotta: #ad421b;
+  --gold: #cd9230;
+  --gold-text: #8f6214;
+  --ink: #1f1410;
+  --muted: #6d5a4e;
+  --border: #e6dbce;
+  --serif: 'Cormorant Garamond', Georgia, serif;
+  --sans: 'Jost', system-ui, sans-serif;
+}
