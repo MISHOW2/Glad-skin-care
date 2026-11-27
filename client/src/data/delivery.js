@@ -1,6 +1,5 @@
-// PLACEHOLDERS: replace names, estimates and prices (cents) with the customer's three options.
 export const deliveryOptions = [
-  { id: 'option-1', name: 'Delivery option 1', estimate: 'Estimate to be confirmed', price: 7500 },
-  { id: 'option-2', name: 'Delivery option 2', estimate: 'Estimate to be confirmed', price: 10000 },
-  { id: 'option-3', name: 'Delivery option 3', estimate: 'Estimate to be confirmed', price: 15000 },
+  { id: 'pep-3-5-days', name: 'PEP', estimate: '3–5 days', price: 11000 },
+  { id: 'aramex-door-to-door', name: 'Aramex door-to-door', estimate: 'Delivery to your door', price: 11900 },
+  { id: 'pep-7-9-days', name: 'PEP', estimate: '7–9 days', price: 6000 },
 ]
