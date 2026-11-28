@@ -1,8 +1,11 @@
 import express from 'express'
 import cors from 'cors'
+import dotenv from 'dotenv'
 import productsRoutes from './routes/productsRoutes.js'
 import deliveryRoutes from './routes/deliveryRoutes.js'
 import ordersRoutes from './routes/ordersRoutes.js'
+
+dotenv.config()
 const app = express()
 app.use(cors())
 app.use(express.json())
