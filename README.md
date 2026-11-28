@@ -9,6 +9,8 @@ Set `DATABASE_URL` in `server/.env` to the PostgreSQL connection string before s
 
 The database must have the `products`, `delivery_options`, `orders`, and `order_items` tables. Product and delivery rows marked `active` are served by the API. Products use the `image_url` column; descriptions and ingredient lists remain in `client/src/data/productPresentation.js`.
 
+Before deploying an existing database, apply `server/migrations/002-order-reference.sql` to add unique `GZA` references and backfill existing orders. New references start with seven random digits and grow by a digit when that range is full.
+
 ## Run the front end
     cd client
     npm install

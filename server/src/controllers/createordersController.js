@@ -1,9 +1,44 @@
+import { randomInt } from 'node:crypto'
 import { pool } from '../db.js'
+
+const ORDER_REFERENCE_LOCK_ID = 9173001
+
+export async function generateOrderReference(client) {
+  await client.query('SELECT pg_advisory_xact_lock($1::bigint)', [ORDER_REFERENCE_LOCK_ID])
+
+  const { rows } = await client.query(`
+    SELECT
+      char_length(order_reference) - 3 AS digits,
+      count(*)::text AS used
+    FROM orders
+    WHERE order_reference ~ '^GZA[0-9]+$'
+    GROUP BY char_length(order_reference) - 3
+  `)
+  const usedByLength = new Map(
+    rows.map((row) => [row.digits, BigInt(row.used)])
+  )
+
+  let digits = 7
+  while ((usedByLength.get(digits) ?? 0n) >= 10n ** BigInt(digits)) {
+    digits += 1
+  }
+
+  while (true) {
+    const suffix = Array.from({ length: digits }, () => randomInt(0, 10)).join('')
+    const reference = `GZA${suffix}`
+    const existing = await client.query(
+      'SELECT 1 FROM orders WHERE order_reference = $1',
+      [reference]
+    )
+    if (existing.rowCount === 0) return reference
+  }
+}
 
 export async function getOrders(req, res) {
   const { rows } = await pool.query(`
     SELECT
       o.id,
+      o.order_reference AS "orderReference",
       o.delivery_option_id AS "deliveryId",
       o.delivery_fee AS "deliveryPrice",
       o.subtotal,
@@ -87,15 +122,17 @@ export async function createOrder(req, res) {
   try {
     await client.query('BEGIN')
     transactionStarted = true
+    const orderReference = await generateOrderReference(client)
 
     const orderResult = await client.query(`
       INSERT INTO orders (
-        email, phone, first_name, last_name, street, city, postal_code, province,
-        delivery_option_id, delivery_fee, subtotal, total
+        order_reference, email, phone, first_name, last_name, street, city, postal_code,
+        province, delivery_option_id, delivery_fee, subtotal, total
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
       RETURNING id
     `, [
+      orderReference,
       contact.email,
       contact.phone,
       address.firstName,
@@ -109,13 +146,13 @@ export async function createOrder(req, res) {
       subtotal,
       total
     ])
-    const orderId = orderResult.rows[0].id
+    const orderDatabaseId = orderResult.rows[0].id
 
     for (const item of orderItems) {
       await client.query(`
         INSERT INTO order_items (order_id, product_id, quantity, unit_price)
         VALUES ($1, $2, $3, $4)
-      `, [orderId, item.productId, item.quantity, item.price])
+      `, [orderDatabaseId, item.productId, item.quantity, item.price])
     }
 
     await client.query('COMMIT')
@@ -123,7 +160,7 @@ export async function createOrder(req, res) {
 
     res.status(201).json({
       message: 'Order created successfully',
-      orderId: String(orderId),
+      orderId: orderReference,
       total
     })
   } catch (error) {
