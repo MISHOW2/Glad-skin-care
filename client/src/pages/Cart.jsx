@@ -1,21 +1,27 @@
 import { Link } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
-import { products } from '../data/products'
+import { useApiData } from '../context/ApiDataContext'
+import ApiStatus from '../components/ApiStatus'
 import QuantityStepper from '../components/cart/QuantityStepper'
 import { formatPrice } from '../utils'
 
 // The free-delivery banner is left out until the customer confirms the rule.
 export default function Cart() {
   const { lines, count, subtotal, setQuantity, removeItem, addItem } = useCart()
+  const { products, productsLoading, productsError, retryProducts } = useApiData()
   const suggestions = products.filter((p) => !lines.some((l) => l.id === p.id)).slice(0, 2)
 
   return (
     <div className="container">
       <Link to="/#shop" className="back">← Continue shopping</Link>
       <h1 className="ruled">Your Cart</h1>
-      <p className="kicker">{count} {count === 1 ? 'item' : 'items'} in your ritual</p>
+      <ApiStatus loading={productsLoading} error={productsError}
+        onRetry={retryProducts} loadingMessage="Loading cart…" />
 
-      {lines.length === 0 ? (
+      {!productsLoading && !productsError && (
+        <p className="kicker">{count} {count === 1 ? 'item' : 'items'} in your ritual</p>
+      )}
+      {!productsLoading && !productsError && (lines.length === 0 ? (
         <p className="center">Your cart is empty. <Link to="/#shop"><u>Shop the range</u></Link></p>
       ) : (
         <div className="split">
@@ -41,9 +47,9 @@ export default function Cart() {
             <small>Secure checkout · Handmade in small batches</small>
           </aside>
         </div>
-      )}
+      ))}
 
-      {suggestions.length > 0 && (
+      {!productsLoading && !productsError && suggestions.length > 0 && (
         <>
           <h2>Complete your ritual</h2>
           <div className="suggestions">

@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
-import { useCart } from '../context/CartContext'
-import { deliveryOptions } from '../data/delivery'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { createOrder } from '../api'
+import ApiStatus from '../components/ApiStatus'
 import DeliveryOptions from '../components/checkout/DeliveryOptions'
+import { useApiData } from '../context/ApiDataContext'
+import { useCart } from '../context/CartContext'
 import { formatPrice } from '../utils'
 
 const provinces = ['Gauteng', 'Eastern Cape', 'Free State', 'KwaZulu-Natal', 'Limpopo',
@@ -17,22 +19,76 @@ function Field({ label, name, wide, ...props }) {
   )
 }
 
-// The discount code box from the mockup is left out until there are real codes to check.
 export default function Checkout() {
-  const { lines, subtotal } = useCart()
+  const { lines, subtotal, clearCart } = useCart()
+  const {
+    productsLoading, productsError, retryProducts,
+    deliveryOptions, deliveryLoading, deliveryError, retryDelivery
+  } = useApiData()
+  const navigate = useNavigate()
   const [deliveryId, setDeliveryId] = useState('')
-  const [notice, setNotice] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [orderPlaced, setOrderPlaced] = useState(false)
+  const [submitError, setSubmitError] = useState('')
 
-  if (lines.length === 0) return <Navigate to="/cart" replace />
+  const loading = productsLoading || deliveryLoading
+  const error = productsError || deliveryError
 
-  const delivery = deliveryOptions.find((o) => o.id === deliveryId)
+  if (loading || error) {
+    return (
+      <div className="container">
+        <Link to="/cart" className="back">← Back to cart</Link>
+        <h1>Checkout</h1>
+        <ApiStatus loading={loading} error={error}
+          onRetry={() => { retryProducts(); retryDelivery() }}
+          loadingMessage="Loading checkout options…" />
+      </div>
+    )
+  }
+
+  if (lines.length === 0 && !orderPlaced) return <Navigate to="/cart" replace />
+
+  const delivery = deliveryOptions.find((option) => option.id === deliveryId)
   const total = subtotal + (delivery?.price ?? 0)
 
-  function handleSubmit(e) {
-    e.preventDefault()
-    // TODO (backend): POST contact, address, deliveryId and item ids/quantities to /api/orders,
-    // then redirect to the Paystack authorisation URL the server returns.
-    setNotice('Payments are not connected yet. No order was placed and nothing was charged.')
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (!delivery || submitting) return
+
+    const formData = new FormData(event.currentTarget)
+    const firstName = String(formData.get('firstName')).trim()
+    const lastName = String(formData.get('lastName')).trim()
+    setSubmitError('')
+    setSubmitting(true)
+
+    try {
+      const result = await createOrder({
+        items: lines.map((line) => ({ id: line.id, quantity: line.quantity })),
+        deliveryId,
+        contact: {
+          email: String(formData.get('email')).trim(),
+          phone: String(formData.get('phone')).trim()
+        },
+        address: {
+          firstName,
+          lastName,
+          street: String(formData.get('street')).trim(),
+          city: String(formData.get('city')).trim(),
+          postalCode: String(formData.get('postalCode')).trim(),
+          province: String(formData.get('province'))
+        }
+      })
+
+      setOrderPlaced(true)
+      clearCart()
+      navigate(`/order-confirmation/${encodeURIComponent(result.orderId)}`, {
+        state: { total: result.total }
+      })
+    } catch (error) {
+      setSubmitError(error instanceof Error ? error.message : 'Unable to submit your order.')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -46,41 +102,51 @@ export default function Checkout() {
             <div className="fields">
               <Field label="Email" name="email" type="email" autoComplete="email" placeholder="you@example.com" />
               <Field label="Phone" name="phone" type="tel" autoComplete="tel" placeholder="072 123 4567" />
+              <Field label="First name" name="firstName" autoComplete="given-name" />
+              <Field label="Last name" name="lastName" autoComplete="family-name" />
             </div>
           </fieldset>
           <fieldset className="panel">
             <h2><span className="num">02</span> Delivery address</h2>
             <div className="fields">
-              <Field label="First name" name="firstName" autoComplete="given-name" />
-              <Field label="Last name" name="lastName" autoComplete="family-name" />
               <Field label="Street address" name="street" autoComplete="street-address" wide />
               <Field label="City" name="city" autoComplete="address-level2" />
-              <Field label="Postal code" name="postalCode" autoComplete="postal-code" inputMode="numeric" pattern="[0-9]{4}" title="4 digits" />
+              <Field label="Postal code" name="postalCode" autoComplete="postal-code"
+                inputMode="numeric" pattern="[0-9]{4}" title="4 digits" />
               <label className="field wide">
                 Province
-                <select name="province">{provinces.map((p) => <option key={p}>{p}</option>)}</select>
+                <select name="province" required>
+                  {provinces.map((province) => <option key={province}>{province}</option>)}
+                </select>
               </label>
             </div>
           </fieldset>
           <fieldset className="panel">
             <h2><span className="num">03</span> Delivery method</h2>
-            <DeliveryOptions selected={deliveryId} onSelect={setDeliveryId} />
+            <DeliveryOptions options={deliveryOptions} selected={deliveryId}
+              onSelect={(id) => { setDeliveryId(id); setSubmitError('') }} />
           </fieldset>
         </div>
         <aside className="panel summary">
           <h2>Your order</h2>
-          {lines.map((l) => (
-            <div className="row item" key={l.id}>
-              <img src={l.image} alt="" />
-              <span>{l.name} × {l.quantity}</span>
-              <span>{formatPrice(l.price * l.quantity)}</span>
+          {lines.map((line) => (
+            <div className="row item" key={line.id}>
+              <img src={line.image} alt="" />
+              <span>{line.name} × {line.quantity}</span>
+              <span>{formatPrice(line.price * line.quantity)}</span>
             </div>
           ))}
           <div className="row"><span>Subtotal</span><span>{formatPrice(subtotal)}</span></div>
-          <div className="row"><span>Delivery</span><span>{delivery ? formatPrice(delivery.price) : 'Select an option'}</span></div>
+          <div className="row">
+            <span>Delivery</span>
+            <span>{delivery ? formatPrice(delivery.price) : 'Select an option'}</span>
+          </div>
           <div className="row total"><span>Total</span><span>{formatPrice(total)}</span></div>
-          <button type="submit" className="btn pill">{delivery ? `Pay ${formatPrice(total)}` : 'Choose delivery to pay'}</button>
-          {notice && <p role="alert">{notice}</p>}
+          <button type="submit" className="btn pill" disabled={!delivery || submitting}>
+            {submitting ? 'Submitting order…' : 'Place order'}
+          </button>
+          <small>No payment is taken during this step.</small>
+          {submitError && <p role="alert">{submitError}</p>}
         </aside>
       </form>
     </div>

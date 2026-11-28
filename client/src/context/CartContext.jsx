@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { findProduct } from '../data/products'
+import { useApiData } from './ApiDataContext'
 
 const CartContext = createContext(null)
 const KEY = 'glad-cart'
@@ -11,7 +11,7 @@ function loadCart() {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY))
     return Array.isArray(saved)
-      ? saved.filter((i) => findProduct(i.id) && Number.isInteger(i.quantity) && i.quantity > 0)
+      ? saved.filter((i) => typeof i.id === 'string' && Number.isInteger(i.quantity) && i.quantity > 0)
       : []
   } catch {
     return []
@@ -19,11 +19,18 @@ function loadCart() {
 }
 
 export function CartProvider({ children }) {
+  const { products, productsLoading, productsError } = useApiData()
   const [items, setItems] = useState(loadCart)
 
   useEffect(() => {
     try { localStorage.setItem(KEY, JSON.stringify(items)) } catch { /* storage unavailable */ }
   }, [items])
+
+  useEffect(() => {
+    if (productsLoading || productsError) return
+    const productIds = new Set(products.map((product) => product.id))
+    setItems((current) => current.filter((item) => productIds.has(item.id)))
+  }, [products, productsLoading, productsError])
 
   const addItem = (id, quantity = 1) =>
     setItems((prev) =>
@@ -36,7 +43,10 @@ export function CartProvider({ children }) {
   const removeItem = (id) => setItems((prev) => prev.filter((i) => i.id !== id))
   const clearCart = () => setItems([])
 
-  const lines = items.map((i) => ({ ...findProduct(i.id), quantity: i.quantity }))
+  const lines = items.flatMap((item) => {
+    const product = products.find((candidate) => candidate.id === item.id)
+    return product ? [{ ...product, quantity: item.quantity }] : []
+  })
   const count = lines.reduce((n, l) => n + l.quantity, 0)
   const subtotal = lines.reduce((n, l) => n + l.price * l.quantity, 0)
 

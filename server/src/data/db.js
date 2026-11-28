@@ -41,6 +41,45 @@ export const products = [
 
     category: 'scrub',
     featured: true
+  },
+  {
+    id: 'tissue-oil',
+    name: 'Tissue Oil',
+    price: 15000,
+    size: '100 ml',
+    image: '/images/tissue-oil.jpg',
+    largeImage: '/images/tissue-oil-large.jpg',
+    shortDescription: 'Helps improve skin elasticity.',
+    description: 'A lightweight, nourishing oil for soft, radiant skin.',
+    ingredients: ['Jojoba Oil', 'Vitamin E', 'Sweet Almond Oil', 'Argan Oil', 'Essential Oils'],
+    category: 'oil',
+    featured: true
+  },
+  {
+    id: 'charcoal-scrub',
+    name: 'Charcoal Body Scrub',
+    price: 18000,
+    size: '250 ml',
+    image: '/images/charcoal-scrub.jpg',
+    largeImage: '/images/charcoal-scrub-large.jpg',
+    shortDescription: 'Draws out impurities.',
+    description: 'A charcoal exfoliating scrub that leaves skin feeling refreshed.',
+    ingredients: [],
+    category: 'scrub',
+    featured: true
+  },
+  {
+    id: 'body-lotion',
+    name: 'Body Lotion',
+    price: 16000,
+    size: '250 ml',
+    image: '/images/body-lotion.jpg',
+    largeImage: '/images/body-lotion-large.jpg',
+    shortDescription: 'Locks in moisture all day.',
+    description: 'A nourishing daily lotion that helps keep skin soft and hydrated.',
+    ingredients: [],
+    category: 'lotion',
+    featured: true
   }
 ];
 
@@ -54,8 +93,7 @@ export const deliveryOptions = [
 
 
 export const orders = [
-
-    {
+  {
   "items": [
     {
       "productId": "tissue-oil",

@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { findProduct } from '../data/products'
+import { useApiData } from '../context/ApiDataContext'
 import { useCart } from '../context/CartContext'
+import ApiStatus from '../components/ApiStatus'
 import QuantityStepper from '../components/cart/QuantityStepper'
 import Ritual from '../components/product/Ritual'
 import { formatPrice } from '../utils'
@@ -21,7 +22,7 @@ function Details({ product }) {
           <div>
             <h1>{product.name}</h1>
             <p className="size">{product.size} · {formatPrice(product.price)}</p>
-            <p className="lead">{product.description ?? product.short}</p>
+            <p className="lead">{product.description ?? product.shortDescription ?? product.short}</p>
             {product.ingredients.length > 0 && (
               <>
                 <h3>Key ingredients</h3>
@@ -45,7 +46,19 @@ function Details({ product }) {
 
 export default function Product() {
   const { id } = useParams()
-  const product = findProduct(id)
+  const { products, productsLoading, productsError, retryProducts } = useApiData()
+
+  if (productsLoading || productsError) {
+    return (
+      <div className="container">
+        <Link to="/#shop" className="back">← Back to products</Link>
+        <ApiStatus loading={productsLoading} error={productsError}
+          onRetry={retryProducts} loadingMessage="Loading product…" />
+      </div>
+    )
+  }
+
+  const product = products.find((candidate) => candidate.id === id)
   // The key resets quantity when moving between products.
   return product ? <Details key={id} product={product} /> : <NotFound />
 }

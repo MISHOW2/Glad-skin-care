@@ -1,10 +1,11 @@
-;
 import { products, deliveryOptions , orders} from '../data/db.js';
 
 
-
+export function getOrders(req, res) {
+  res.json(orders);
+}
 export function createOrder(req, res) {
-  const { items, deliveryId, contact, address } = req.body;
+  const { items, deliveryId, contact, address } = req.body ?? {};
 
   // 1. Basic presence checks
   if (!Array.isArray(items) || items.length === 0 || !deliveryId || !contact || !address) {
@@ -12,10 +13,11 @@ export function createOrder(req, res) {
   }
 
   // 2. Validate contact and address fields
-  if (!contact.name || !contact.email || !contact.phone) {
+  if (!contact.email || !contact.phone) {
     return res.status(400).json({ error: 'Incomplete contact details' });
   }
-  if (!address.street || !address.city || !address.postalCode) {
+  if (!address.firstName || !address.lastName || !address.street || !address.city ||
+      !address.postalCode || !address.province) {
     return res.status(400).json({ error: 'Incomplete address' });
   }
 
@@ -30,18 +32,21 @@ export function createOrder(req, res) {
   const orderItems = [];
 
   for (const item of items) {
-    const product = products.find(p => p.id === item.productId);
-    const qty = Number(item.quantity);
+    if (!item || typeof item !== 'object') {
+      return res.status(400).json({ error: 'Invalid order item' });
+    }
+
+    const product = products.find(p => p.id === item.id);
 
     if (!product) {
-      return res.status(400).json({ error: `Unknown product: ${item.productId}` });
+      return res.status(400).json({ error: `Unknown product: ${item.id}` });
     }
-    if (!Number.isInteger(qty) || qty < 1) {
+    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
       return res.status(400).json({ error: `Invalid quantity for ${product.id}` });
     }
 
-    subtotal += product.price * qty;
-    orderItems.push({ productId: product.id, quantity: qty, price: product.price });
+    subtotal += product.price * item.quantity;
+    orderItems.push({ productId: product.id, quantity: item.quantity, price: product.price });
   }
 
   const total = subtotal + delivery.price;

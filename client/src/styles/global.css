@@ -27,6 +27,7 @@ h3 { font-size: 1.35rem; }
 
 .btn { display: inline-block; background: var(--terracotta); color: #fff; border: 1px solid var(--terracotta); border-radius: 6px; padding: .6rem 1.5rem; font: inherit; text-align: center; cursor: pointer; }
 .btn:hover { filter: brightness(1.08); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
 .btn.outline { background: transparent; color: var(--terracotta); }
 .btn.pill { border-radius: 99px; padding: .85rem 2rem; }
 .link { background: none; border: 0; color: var(--muted); font: inherit; font-size: .85rem; text-decoration: underline; cursor: pointer; }
@@ -85,6 +86,8 @@ fieldset.panel h2 { margin-top: 0; }
 .option.active { border-color: var(--terracotta); background: #f9ede3; }
 .option span { flex: 1; display: flex; flex-direction: column; }
 .option input { accent-color: var(--terracotta); }
+.api-status { margin: 1rem 0; }
+.api-status[role="alert"] { color: #9c2f19; }
 
 @media (max-width: 960px) {
   .grid { grid-template-columns: repeat(3, 1fr); }
