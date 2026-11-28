@@ -1,5 +1,10 @@
 import { deliveryOptions } from "../data/db.js";
 
 export function getDeliveryOptions(req, res) {
-  res.json(deliveryOptions);
+  const formattedOptions = deliveryOptions.map(option => ({
+    ...option,
+    price: (option.price / 100).toFixed(2)
+  }));
+
+  res.json(formattedOptions);
 }
