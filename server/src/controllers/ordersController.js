@@ -2,9 +2,6 @@ import orders from '../data/orders.js';
 import { products } from '../data/db.js';
 
 
-export function getOrders(req, res) {
-  res.json(orders);
-}
 
 
 export function createOrder(req, res) {
