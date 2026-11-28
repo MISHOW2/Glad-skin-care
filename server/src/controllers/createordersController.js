@@ -1,76 +1,135 @@
-import { products, deliveryOptions , orders} from '../data/db.js';
+import { pool } from '../db.js'
 
+export async function getOrders(req, res) {
+  const { rows } = await pool.query(`
+    SELECT
+      o.id,
+      o.delivery_option_id AS "deliveryId",
+      o.delivery_fee AS "deliveryPrice",
+      o.subtotal,
+      o.total,
+      o.status,
+      o.created_at AS "createdAt",
+      COALESCE(
+        json_agg(json_build_object(
+          'productId', oi.product_id,
+          'quantity', oi.quantity,
+          'price', oi.unit_price
+        )) FILTER (WHERE oi.id IS NOT NULL),
+        '[]'::json
+      ) AS items
+    FROM orders o
+    LEFT JOIN order_items oi ON oi.order_id = o.id
+    GROUP BY o.id
+    ORDER BY o.created_at DESC
+  `)
 
-export function getOrders(req, res) {
-  res.json(orders);
+  res.json(rows.map((order) => ({ ...order, id: String(order.id) })))
 }
-export function createOrder(req, res) {
-  const { items, deliveryId, contact, address } = req.body ?? {};
 
-  // 1. Basic presence checks
+export async function createOrder(req, res) {
+  const { items, deliveryId, contact, address } = req.body ?? {}
+
   if (!Array.isArray(items) || items.length === 0 || !deliveryId || !contact || !address) {
-    return res.status(400).json({ error: 'Missing required fields' });
+    return res.status(400).json({ error: 'Missing required fields' })
   }
-
-  // 2. Validate contact and address fields
   if (!contact.email || !contact.phone) {
-    return res.status(400).json({ error: 'Incomplete contact details' });
+    return res.status(400).json({ error: 'Incomplete contact details' })
   }
   if (!address.firstName || !address.lastName || !address.street || !address.city ||
       !address.postalCode || !address.province) {
-    return res.status(400).json({ error: 'Incomplete address' });
+    return res.status(400).json({ error: 'Incomplete address' })
   }
-
-  // 3. Validate delivery option
-  const delivery = deliveryOptions.find(d => d.id === deliveryId);
-  if (!delivery) {
-    return res.status(400).json({ error: 'Invalid delivery option' });
-  }
-
-  // 4. Validate items and calculate the total on the server
-  let subtotal = 0;
-  const orderItems = [];
 
   for (const item of items) {
     if (!item || typeof item !== 'object') {
-      return res.status(400).json({ error: 'Invalid order item' });
-    }
-
-    const product = products.find(p => p.id === item.id);
-
-    if (!product) {
-      return res.status(400).json({ error: `Unknown product: ${item.id}` });
+      return res.status(400).json({ error: 'Invalid order item' })
     }
     if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
-      return res.status(400).json({ error: `Invalid quantity for ${product.id}` });
+      return res.status(400).json({ error: `Invalid quantity for ${item.id}` })
     }
-
-    subtotal += product.price * item.quantity;
-    orderItems.push({ productId: product.id, quantity: item.quantity, price: product.price });
   }
 
-  const total = subtotal + delivery.price;
+  const deliveryResult = await pool.query(
+    'SELECT id, price FROM delivery_options WHERE id = $1 AND active = true',
+    [deliveryId]
+  )
+  const delivery = deliveryResult.rows[0]
+  if (!delivery) return res.status(400).json({ error: 'Invalid delivery option' })
 
-  // 5. Build and store the order
-  const order = {
-    id: Date.now().toString(),
-    items: orderItems,
-    deliveryId,
-    contact,
-    address,
-    subtotal,
-    deliveryPrice: delivery.price,
-    total,
-    status: 'pending',
-    createdAt: new Date().toISOString()
-  };
+  const productIds = [...new Set(items.map((item) => item.id))]
+  const productsResult = await pool.query(
+    'SELECT id, price FROM products WHERE id = ANY($1::text[]) AND active = true',
+    [productIds]
+  )
+  const productsById = new Map(productsResult.rows.map((product) => [product.id, product]))
+  const orderItems = []
+  let subtotal = 0
 
-  orders.push(order);
+  for (const item of items) {
+    const product = productsById.get(item.id)
+    if (!product) {
+      return res.status(400).json({ error: `Unknown product: ${item.id}` })
+    }
 
-  // 6. Return the order so the front end can show a confirmation
-  res.status(201).json({
-    message: 'Order created successfully',
-    orderId: order.id,
-    total: order.total
-  });
+    subtotal += product.price * item.quantity
+    orderItems.push({
+      productId: product.id,
+      quantity: item.quantity,
+      price: product.price
+    })
+  }
+
+  const total = subtotal + delivery.price
+  const client = await pool.connect()
+  let transactionStarted = false
+
+  try {
+    await client.query('BEGIN')
+    transactionStarted = true
+
+    const orderResult = await client.query(`
+      INSERT INTO orders (
+        email, phone, first_name, last_name, street, city, postal_code, province,
+        delivery_option_id, delivery_fee, subtotal, total
+      )
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+      RETURNING id
+    `, [
+      contact.email,
+      contact.phone,
+      address.firstName,
+      address.lastName,
+      address.street,
+      address.city,
+      address.postalCode,
+      address.province,
+      delivery.id,
+      delivery.price,
+      subtotal,
+      total
+    ])
+    const orderId = orderResult.rows[0].id
+
+    for (const item of orderItems) {
+      await client.query(`
+        INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+        VALUES ($1, $2, $3, $4)
+      `, [orderId, item.productId, item.quantity, item.price])
+    }
+
+    await client.query('COMMIT')
+    transactionStarted = false
+
+    res.status(201).json({
+      message: 'Order created successfully',
+      orderId: String(orderId),
+      total
+    })
+  } catch (error) {
+    if (transactionStarted) await client.query('ROLLBACK')
+    throw error
+  } finally {
+    client.release()
+  }
 }

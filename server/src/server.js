@@ -1,32 +1,36 @@
 import express from 'express'
 import cors from 'cors'
-import dotenv from 'dotenv'
-import pg from 'pg'
-
+import { pool } from './db.js'
 import productsRoutes from './routes/productsRoutes.js'
 import deliveryRoutes from './routes/deliveryRoutes.js'
 import ordersRoutes from './routes/ordersRoutes.js'
 
-dotenv.config()
 const app = express()
 app.use(cors())
 app.use(express.json())
 
-
 app.use('/api/products', productsRoutes)
 app.use('/api/delivery', deliveryRoutes)
 app.use('/api/orders', ordersRoutes)
-console.log('STARTED AT:', new Date().toLocaleTimeString());
 
+app.use((error, req, res, next) => {
+  console.error('API request failed:', error)
+  if (res.headersSent) return next(error)
+  res.status(500).json({ error: 'Internal server error' })
+})
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
+async function start() {
+  try {
+    await pool.query('SELECT 1')
+  } catch (error) {
+    console.error('Database connection failed:', error)
+    await pool.end()
+    process.exitCode = 1
+    return
+  }
 
-try {
-  const { rows } = await pool.query('SELECT id, name, price FROM products')
-  console.table(rows)
-} catch (err) {
-  console.error('Connection failed:', err.message)
-} finally {
-  await pool.end()
+  const port = Number(process.env.PORT || 3000)
+  app.listen(port, () => console.log(`API on http://localhost:${port}`))
 }
-app.listen(3000, () => console.log('API on http://localhost:3000'));
+
+start()

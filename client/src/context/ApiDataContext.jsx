@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { getDeliveryOptions, getProducts } from '../api'
+import { productPresentation } from '../data/productPresentation'
 
 const ApiDataContext = createContext(null)
 
@@ -37,10 +38,15 @@ function useResource(fetchResource) {
 export function ApiDataProvider({ children }) {
   const productResource = useResource(getProducts)
   const deliveryResource = useResource(getDeliveryOptions)
+  const products = productResource.data.map((product) => ({
+    ...productPresentation[product.id],
+    ...product,
+    ingredients: productPresentation[product.id]?.ingredients ?? []
+  }))
 
   return (
     <ApiDataContext.Provider value={{
-      products: productResource.data,
+      products,
       productsLoading: productResource.loading,
       productsError: productResource.error,
       retryProducts: productResource.retry,

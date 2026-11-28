@@ -1,22 +1,22 @@
-import { products } from '../data/db.js'
+import { pool } from '../db.js'
 
-export function getProducts(req, res) {
-  res.json(products)
+export async function getProducts(req, res) {
+  const { rows } = await pool.query(`
+    SELECT id, name, size, price, image_url AS image
+    FROM products
+    WHERE active = true
+    ORDER BY name
+  `)
+  res.json(rows)
 }
 
-export function getProduct(req, res) {
-  const product = products.find((p) => p.id === req.params.id)
-  if (!product) return res.status(404).json({ error: 'Product not found' })
-  res.json(product)
+export async function getProductById(req, res) {
+  const { rows } = await pool.query(`
+    SELECT id, name, size, price, image_url AS image
+    FROM products
+    WHERE id = $1 AND active = true
+  `, [req.params.id])
+
+  if (rows.length === 0) return res.status(404).json({ error: 'Product not found' })
+  res.json(rows[0])
 }
-
-export function getProductById(req, res) {
-  const productId = parseInt(req.params.id)
-  const product = products.find((p) => p.id === productId)
-
-  if (!product) return res.status(404).json(
-    {
-      error: 'Product not found'
-    })
-  res.json(product)
-} 
