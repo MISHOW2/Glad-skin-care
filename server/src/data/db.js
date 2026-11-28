@@ -53,4 +53,27 @@ export const deliveryOptions = [
 ]
 
 
-export const orders = []
+export const orders = [
+
+    {
+  "items": [
+    {
+      "productId": "tissue-oil",
+      "quantity": 2
+    },
+    {
+      "productId": "soap",
+      "quantity": 1
+    }
+  ],
+  "deliveryId": "pep-3-5-days",
+  "contact": {
+    "name": "John Doe",
+    "phone": "0821234567"
+  },
+  "address": {
+    "street": "123 Main Road",
+    "city": "Pretoria"
+  }
+},
+]
