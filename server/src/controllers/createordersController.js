@@ -1,6 +1,5 @@
-import orders from '../data/orders.js';
-import { products } from '../data/db.js';
-
+;
+import { products, deliveryOptions , orders} from '../data/db.js';
 
 
 

@@ -1,4 +1,4 @@
-import { deliveryOptions } from "../data/db.js";
+import { deliveryOptions } from '../data/db.js';
 
 export function getDeliveryOptions(req, res) {
   const formattedOptions = deliveryOptions.map(option => ({
