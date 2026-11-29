@@ -12,14 +12,14 @@ export async function getOrders() {
 }
 
 export async function getOrder(id) {
-  if (!USE_MOCK) return request(`/orders/${id}`);
+  if (!USE_MOCK) return request(`/orders/${encodeURIComponent(id)}`);
   const found = orders.find((o) => o.id === id);
   if (!found) throw new Error('Order not found');
   return simulate(found);
 }
 
 export async function updateOrderStatus(id, status, shipping = {}) {
-  if (!USE_MOCK) return request(`/orders/${id}/status`, { method: 'PATCH', body: { status, ...shipping } });
+  if (!USE_MOCK) return request(`/orders/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: { status, ...shipping } });
   const order = orders.find((o) => o.id === id);
   if (!order) throw new Error('Order not found');
   if (order.payment.status !== 'paid' && ['new', 'packing', 'shipped', 'delivered'].includes(status)) {

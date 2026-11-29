@@ -3,6 +3,9 @@ CREATE TABLE products (
   name TEXT NOT NULL UNIQUE,
   size TEXT NOT NULL,
   price INTEGER NOT NULL CHECK (price > 0),
+  short_description TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  ingredients TEXT[] NOT NULL DEFAULT '{}'::text[],
   active BOOLEAN NOT NULL DEFAULT TRUE,
   image_url TEXT
 );
@@ -28,6 +31,7 @@ CREATE TABLE orders (
   province TEXT NOT NULL,
   store_location TEXT,
   delivery_option_id TEXT NOT NULL REFERENCES delivery_options(id),
+  delivery_name TEXT NOT NULL,
   delivery_fee INTEGER NOT NULL CHECK (delivery_fee >= 0),
   subtotal INTEGER NOT NULL CHECK (subtotal >= 0),
   total INTEGER NOT NULL CHECK (total = subtotal + delivery_fee AND total >= 0),
@@ -39,11 +43,13 @@ CREATE TABLE orders (
   paystack_reference TEXT UNIQUE,
   payfast_reference TEXT UNIQUE,
   paid_at TIMESTAMPTZ,
+  packing_at TIMESTAMPTZ,
   courier TEXT,
   tracking_number TEXT,
   tracking_url TEXT,
   shipped_at TIMESTAMPTZ,
-  delivered_at TIMESTAMPTZ
+  delivered_at TIMESTAMPTZ,
+  cancelled_at TIMESTAMPTZ
 );
 
 CREATE TABLE order_items (
@@ -51,7 +57,11 @@ CREATE TABLE order_items (
   order_id INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
   product_id TEXT NOT NULL REFERENCES products(id),
   quantity INTEGER NOT NULL CHECK (quantity >= 1 AND quantity <= 20),
-  unit_price INTEGER NOT NULL CHECK (unit_price > 0)
+  unit_price INTEGER NOT NULL CHECK (unit_price > 0),
+  product_name TEXT NOT NULL,
+  product_size TEXT NOT NULL,
+  product_short_description TEXT NOT NULL,
+  product_image TEXT
 );
 
 CREATE TABLE payments (
@@ -102,3 +112,28 @@ CREATE TABLE email_notifications (
 
 CREATE UNIQUE INDEX email_notifications_once_idx
   ON email_notifications (order_id, email_type, recipient, COALESCE(payment_id, 0));
+
+CREATE TABLE admin_users (
+  id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE CHECK (email = lower(email)),
+  password_hash TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE admin_sessions (
+  session_hash TEXT PRIMARY KEY,
+  admin_id INTEGER NOT NULL REFERENCES admin_users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX admin_sessions_expires_at_idx ON admin_sessions (expires_at);
+
+CREATE TABLE settings (
+  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  notification_email TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO settings (id) VALUES (1) ON CONFLICT (id) DO NOTHING;

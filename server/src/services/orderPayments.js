@@ -6,7 +6,7 @@ import {
   sendPaymentFailedEmail
 } from './emails.js'
 
-async function getOrderEmailData(client, orderId) {
+export async function getOrderEmailData(client, orderId) {
   const { rows } = await client.query(`
     SELECT
       o.id AS "orderId",
@@ -22,7 +22,7 @@ async function getOrderEmailData(client, orderId) {
       o.province,
       o.store_location AS "storeLocation",
       o.delivery_option_id AS "deliveryId",
-      d.name AS "deliveryName",
+      o.delivery_name AS "deliveryName",
       o.courier,
       o.tracking_number AS "trackingNumber",
       o.tracking_url AS "trackingUrl",
@@ -32,16 +32,20 @@ async function getOrderEmailData(client, orderId) {
       o.status,
       o.created_at AS "createdAt"
     FROM orders o
-    JOIN delivery_options d ON d.id = o.delivery_option_id
     WHERE o.id = $1
   `, [orderId])
 
   if (!rows[0]) return null
   const order = rows[0]
   const { rows: items } = await client.query(`
-    SELECT p.name, p.size, p.image_url AS image, oi.quantity, oi.unit_price AS price
+    SELECT
+      oi.product_name AS name,
+      oi.product_size AS size,
+      oi.product_short_description AS "shortDescription",
+      oi.product_image AS image,
+      oi.quantity,
+      oi.unit_price AS price
     FROM order_items oi
-    JOIN products p ON p.id = oi.product_id
     WHERE oi.order_id = $1
     ORDER BY oi.id
   `, [orderId])

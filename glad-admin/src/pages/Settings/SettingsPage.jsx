@@ -91,7 +91,11 @@ export default function SettingsPage() {
     try {
       await changeAdminPassword(passwordForm.currentPassword, passwordForm.newPassword);
       toast('Password changed. Sign in again with your new password.');
-      logout();
+      try {
+        await logout();
+      } catch (logoutError) {
+        toast(`Password changed, but the server session could not be revoked: ${logoutError.message}`, 'error');
+      }
       navigate('/login', { replace: true });
     } catch (saveError) {
       setPasswordError(saveError.message);

@@ -7,15 +7,15 @@ import {
 } from '../data/mockDb.js';
 
 export async function getAdminSettings() {
-  if (!USE_MOCK) return request('/admin/settings');
+  if (!USE_MOCK) return request('/settings');
   return simulate({ orderNotificationEmail });
 }
 
 export async function saveOrderNotificationEmail(email) {
   if (!USE_MOCK) {
-    return request('/admin/settings/notification-email', {
+    return request('/settings', {
       method: 'PUT',
-      body: { email: email || null },
+      body: { orderNotificationEmail: email || null },
     });
   }
   setOrderNotificationEmail(email);
@@ -24,7 +24,7 @@ export async function saveOrderNotificationEmail(email) {
 
 export async function changeAdminPassword(currentPassword, newPassword) {
   if (!USE_MOCK) {
-    return request('/admin/settings/password', {
+    return request('/settings/password', {
       method: 'PUT',
       body: { currentPassword, newPassword },
     });

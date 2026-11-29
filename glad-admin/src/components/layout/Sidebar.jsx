@@ -5,11 +5,20 @@ import { NAV_ITEMS } from '../../constants/nav.js';
 import { useAsync } from '../../hooks/useAsync.js';
 import { getOrders } from '../../api/orders.js';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { useToast } from '../../context/ToastContext.jsx';
 
 export default function Sidebar({ open, onNavigate }) {
   const { logout } = useAuth();
+  const toast = useToast();
   const { data: orders } = useAsync(getOrders, []);
   const newOrders = orders ? orders.filter((o) => o.status === 'new').length : 0;
+  const handleLogout = async () => {
+    try {
+      await logout();
+    } catch (error) {
+      toast(`Could not revoke the server session: ${error.message}`, 'error');
+    }
+  };
 
   return (
     <aside className={`sidebar ${open ? 'sidebar--open' : ''}`}>
@@ -35,7 +44,7 @@ export default function Sidebar({ open, onNavigate }) {
         ))}
       </nav>
 
-      <button className="nav-link sidebar__logout" onClick={logout}>
+      <button className="nav-link sidebar__logout" onClick={handleLogout}>
         <Icon name="logout" />
         <span>Log out</span>
       </button>

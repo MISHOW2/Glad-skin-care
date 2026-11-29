@@ -3,19 +3,24 @@ import nodemailer from 'nodemailer'
 
 const logoUrl = 'https://res.cloudinary.com/dijnv3tln/image/upload/v1795949540/logo.jpg'
 
-function getEmailConfig({ requireOwner = false } = {}) {
-  const { MAIL_FROM, EMAIL_REPLY_TO, OWNER_EMAIL } = process.env
+function getEmailConfig() {
+  const { MAIL_FROM, EMAIL_REPLY_TO } = process.env
   if (!MAIL_FROM) {
     throw new Error('MAIL_FROM is required in server/.env.')
   }
-  if (requireOwner && !OWNER_EMAIL) {
-    throw new Error('OWNER_EMAIL is required in server/.env.')
-  }
   return {
     from: MAIL_FROM,
-    replyTo: EMAIL_REPLY_TO || MAIL_FROM,
-    owner: OWNER_EMAIL
+    replyTo: EMAIL_REPLY_TO || MAIL_FROM
   }
+}
+
+async function getOwnerRecipient() {
+  const { rows } = await pool.query(
+    'SELECT notification_email FROM settings WHERE id = 1'
+  )
+  const recipient = rows[0]?.notification_email?.trim() || process.env.OWNER_EMAIL?.trim()
+  if (!recipient) throw new Error('Set the order notification email in admin settings or OWNER_EMAIL in server/.env.')
+  return recipient
 }
 
 function formatPrice(cents) {
@@ -382,23 +387,23 @@ async function deliverOnce({ order, paymentId = null, type, recipient, message }
 }
 
 export async function sendOrderPaidEmails(order, paymentId) {
-  const config = getEmailConfig({ requireOwner: true })
-  await Promise.all([
-    deliverOnce({
-      order,
-      paymentId,
-      type: 'payment_confirmation',
-      recipient: order.email,
-      message: buildPaymentConfirmationEmail(order)
-    }),
-    deliverOnce({
+  const customerNotification = deliverOnce({
+    order,
+    paymentId,
+    type: 'payment_confirmation',
+    recipient: order.email,
+    message: buildPaymentConfirmationEmail(order)
+  })
+  const ownerNotification = getOwnerRecipient()
+    .then((recipient) => deliverOnce({
       order,
       paymentId,
       type: 'owner_new_order',
-      recipient: config.owner,
+      recipient,
       message: buildOwnerPaidEmail(order)
-    })
-  ])
+    }))
+    .catch((error) => console.error(`Owner order notification failed for ${order.orderNumber}:`, error))
+  await Promise.all([customerNotification, ownerNotification])
 }
 
 export async function sendPaymentFailedEmail(order, paymentId, retryToken) {
@@ -416,7 +421,7 @@ export async function sendPaymentFailedEmail(order, paymentId, retryToken) {
 }
 
 export async function sendDuplicatePaymentOwnerEmail(order, paymentId) {
-  const config = getEmailConfig({ requireOwner: true })
+  const recipient = await getOwnerRecipient()
   const paymentResult = await pool.query(
     'SELECT reference, amount FROM payments WHERE id = $1',
     [paymentId]
@@ -427,13 +432,12 @@ export async function sendDuplicatePaymentOwnerEmail(order, paymentId) {
     order,
     paymentId,
     type: 'owner_duplicate_payment',
-    recipient: config.owner,
+    recipient,
     message: buildDuplicatePaymentOwnerEmail(order, payment)
   })
 }
 
 export async function sendShippedEmail(order) {
-  const config = getEmailConfig()
   await deliverOnce({
     order,
     type: 'shipped',
@@ -443,7 +447,6 @@ export async function sendShippedEmail(order) {
 }
 
 export async function sendDeliveredEmail(order) {
-  const config = getEmailConfig()
   await deliverOnce({
     order,
     type: 'delivered',

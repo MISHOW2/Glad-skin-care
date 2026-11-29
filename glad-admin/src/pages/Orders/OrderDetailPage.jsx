@@ -216,7 +216,7 @@ export default function OrderDetailPage() {
       >
         <p>
           This can’t be undone.
-          {order.payment.status === 'paid' && ' The refund must be processed separately in Paystack.'}
+          {order.payment.status === 'paid' && ' The refund must be processed separately in PayFast.'}
         </p>
       </Modal>
 

@@ -155,7 +155,7 @@ const buildOrder = ([num, ago, customerIdx, lines, payment, status, deliveryId])
     total: subtotal + delivery.price,
     payment: {
       status: payment,
-      method: 'Paystack (Card)',
+      method: 'PayFast (Sandbox)',
       reference: `PSK-${88000 + num}`,
       paidAt: payment === 'paid' ? createdAt : null,
     },

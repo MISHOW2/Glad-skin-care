@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
 
 export default function LoginPage() {
-  const { login, isAuthenticated } = useAuth();
+  const { login, isAuthenticated, isLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -16,6 +16,7 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  if (isLoading) return <p className="page-loading">Checking admin session…</p>;
   if (isAuthenticated) return <Navigate to="/" replace />;
 
   const handleSubmit = async (e) => {
@@ -79,7 +80,7 @@ export default function LoginPage() {
           </p>
         )}
 
-        <Button type="submit" block loading={loading} className="login__submit">
+        <Button type="submit" block loading={loading} disabled={loading} className="login__submit">
           Sign in
         </Button>
 

@@ -44,10 +44,9 @@ export async function getOrderSummary(req, res) {
       o.subtotal,
       o.delivery_fee AS "deliveryFee",
       o.total,
-      d.name AS "deliveryName"
+      o.delivery_name AS "deliveryName"
     FROM payments p
     JOIN orders o ON o.id = p.order_id
-    JOIN delivery_options d ON d.id = o.delivery_option_id
     WHERE o.order_number = $1 AND p.reference = $2
   `, [req.params.orderNumber, req.params.reference])
   const order = rows[0]
@@ -55,15 +54,14 @@ export async function getOrderSummary(req, res) {
 
   const { rows: items } = await pool.query(`
     SELECT
-      p.id AS "productId",
-      p.name,
-      p.size,
-      p.image_url AS image,
+      oi.product_id AS "productId",
+      oi.product_name AS name,
+      oi.product_size AS size,
+      oi.product_image AS image,
       oi.quantity,
       oi.unit_price AS "unitPrice",
       oi.unit_price * oi.quantity AS "lineTotal"
     FROM order_items oi
-    JOIN products p ON p.id = oi.product_id
     WHERE oi.order_id = $1
     ORDER BY oi.id
   `, [order.orderId])

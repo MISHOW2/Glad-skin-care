@@ -34,34 +34,6 @@ export async function generateOrderReference(client) {
   }
 }
 
-export async function getOrders(req, res) {
-  const { rows } = await pool.query(`
-    SELECT
-      o.id,
-      o.order_number AS "orderNumber",
-      o.delivery_option_id AS "deliveryId",
-      o.delivery_fee AS "deliveryPrice",
-      o.subtotal,
-      o.total,
-      o.status,
-      o.created_at AS "createdAt",
-      COALESCE(
-        json_agg(json_build_object(
-          'productId', oi.product_id,
-          'quantity', oi.quantity,
-          'price', oi.unit_price
-        )) FILTER (WHERE oi.id IS NOT NULL),
-        '[]'::json
-      ) AS items
-    FROM orders o
-    LEFT JOIN order_items oi ON oi.order_id = o.id
-    GROUP BY o.id
-    ORDER BY o.created_at DESC
-  `)
-
-  res.json(rows.map((order) => ({ ...order, id: String(order.id) })))
-}
-
 export async function createOrder(req, res) {
   const { items, deliveryId, contact, address } = req.body ?? {}
   const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0
@@ -117,7 +89,8 @@ export async function createOrder(req, res) {
 
   const productIds = [...new Set(items.map((item) => item.id))]
   const productsResult = await pool.query(
-    'SELECT id, price FROM products WHERE id = ANY($1::text[]) AND active = true',
+    `SELECT id, name, size, price, short_description AS "shortDescription", image_url AS image
+     FROM products WHERE id = ANY($1::text[]) AND active = true`,
     [productIds]
   )
   const productsById = new Map(productsResult.rows.map((product) => [product.id, product]))
@@ -132,7 +105,11 @@ export async function createOrder(req, res) {
     orderItems.push({
       productId: product.id,
       quantity: item.quantity,
-      price: product.price
+      price: product.price,
+      name: product.name,
+      size: product.size,
+      shortDescription: product.shortDescription,
+      image: product.image
     })
   }
 
@@ -156,9 +133,9 @@ export async function createOrder(req, res) {
       INSERT INTO orders (
         order_reference, order_number, payfast_reference, paystack_reference,
         email, phone, first_name, last_name, street, suburb, city, postal_code,
-        province, store_location, delivery_option_id, delivery_fee, subtotal, total
+        province, store_location, delivery_option_id, delivery_name, delivery_fee, subtotal, total
       )
-      VALUES ($1, $1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      VALUES ($1, $1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       RETURNING id
     `, [
       orderNumber,
@@ -174,6 +151,7 @@ export async function createOrder(req, res) {
       address.province.trim(),
       storeLocation || null,
       delivery.id,
+      delivery.name,
       delivery.price,
       subtotal,
       total
@@ -182,9 +160,21 @@ export async function createOrder(req, res) {
 
     for (const item of orderItems) {
       await client.query(`
-        INSERT INTO order_items (order_id, product_id, quantity, unit_price)
-        VALUES ($1, $2, $3, $4)
-      `, [orderId, item.productId, item.quantity, item.price])
+        INSERT INTO order_items (
+          order_id, product_id, quantity, unit_price,
+          product_name, product_size, product_short_description, product_image
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `, [
+        orderId,
+        item.productId,
+        item.quantity,
+        item.price,
+        item.name,
+        item.size,
+        item.shortDescription,
+        item.image
+      ])
     }
 
     const payment = await initializeTransaction({

@@ -6,10 +6,12 @@ import { useAuth } from '../../context/AuthContext.jsx';
 
 // Wraps every page that needs a logged-in admin: sidebar + topbar + <Outlet /> for the page.
 export default function AdminLayout() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading, authError } = useAuth();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
 
+  if (isLoading) return <p className="page-loading">Checking admin session…</p>;
+  if (authError) return <p className="page-error">Couldn’t restore your admin session: {authError.message}. Refresh the page to try again.</p>;
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }

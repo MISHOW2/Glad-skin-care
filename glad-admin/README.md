@@ -12,11 +12,37 @@ npm run dev
 
 Sample-data mode is opt-in during Vite development: set `VITE_USE_MOCK=true` in `.env` to use in-memory sample data. The default is `false`, and production builds always disable mock mode. Sample changes reset when the page is refreshed.
 
-For API mode, set `VITE_API_URL` to the Express API base URL. The server defaults to `http://localhost:3000`, so the local API URL is `http://localhost:3000/api`.
+For API mode, set `VITE_API_URL` to the admin API URL. The server defaults to `http://localhost:3000`, so the local admin API URL is `http://localhost:3000/api/admin`. Existing settings ending in `/api` are also extended to `/api/admin`.
 
-The current server does not yet expose the admin API routes; those are being added separately.
+The admin app uses session cookies and restores the current session from `/auth/me`.
+Every admin API call includes credentials; no bearer token or user data is stored in
+`localStorage`.
 
-The Settings page expects authenticated `GET /api/admin/settings`, `PUT /api/admin/settings/notification-email`, and `PUT /api/admin/settings/password` routes. The password endpoint must verify the current password and revoke other admin sessions. A blank notification email uses `OWNER_EMAIL` from `server/.env`.
+## Create or reset an admin
+
+After configuring `DATABASE_URL` and `ADMIN_URL` in `server/.env`, apply the additive
+admin migration and run the interactive script from the server directory:
+
+```powershell
+psql $env:DATABASE_URL -f .\migrations\005-admin-auth.sql
+psql $env:DATABASE_URL -f .\migrations\006-order-snapshots.sql
+npm run admin:create
+```
+
+The script prompts for the admin email, name, and a hidden password. It accepts no
+command-line password and revokes existing sessions when resetting an account.
+
+The authenticated settings API provides `GET`/`PUT /api/admin/settings` and
+`PUT /api/admin/settings/password`. The password endpoint verifies the current
+password and revokes other admin sessions. A blank notification email uses
+`OWNER_EMAIL` from `server/.env`.
+
+The admin routes are now available for the dashboard, orders, products, delivery
+options, and settings. For deployment, configure `ADMIN_URL` and `CLIENT_URL` as
+exact origins. A same-origin reverse proxy or shared custom domain is preferred;
+two separate `onrender.com` subdomains may not share cookies reliably. Truly
+cross-site deployments require `ADMIN_COOKIE_SAME_SITE=none` and HTTPS, but
+browser third-party-cookie restrictions can still block the session.
 
 ## Folder structure
 

@@ -5,8 +5,7 @@ import { deliveryOptions, setDeliveryOptions } from '../data/mockDb.js';
 //   GET /delivery -> DeliveryOption[]          (you already have this)
 //   PUT /delivery  DeliveryOption[] -> DeliveryOption[]
 //
-// NOTE: your current GET /delivery formats price as a "99.00" string (rands).
-// The admin expects cents (number) like the rest of the API. See README.
+// The admin API returns delivery prices as integer cents.
 
 export async function getDeliveryOptions() {
   if (!USE_MOCK) return request('/delivery');
