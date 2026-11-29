@@ -24,7 +24,7 @@ The additive Paystack migration preserves existing orders and payment-history co
 
 PEP delivery options require a collection-store field at checkout. A suburb is required for every order. No estimated arrival dates are shown in order emails until delivery timing is confirmed. No admin routes, customer accounts, or tracking page are included.
 
-Order email templates cover payment confirmation, payment failure, owner paid-order notices, shipped, and delivered notifications. Emails are recorded in `email_notifications`. Delivery is intentionally paused during testing because an HTTPS email provider has not been selected. When production is approved, choose a provider and configure the existing sender (`MAIL_FROM`), reply-to (`EMAIL_REPLY_TO`, optional; defaults to `MAIL_FROM`), and owner recipient (`OWNER_EMAIL`) values in `server/.env`. SMTP is not used.
+Order email templates cover payment confirmation, payment failure, owner paid-order notices, shipped, and delivered notifications. Emails are recorded in `email_notifications`. Delivery is intentionally paused during testing because an HTTPS email provider has not been selected. When production is approved, choose a provider and configure its API URL/key plus the sender (`MAIL_FROM`), reply-to (`EMAIL_REPLY_TO`, optional; defaults to `MAIL_FROM`), and owner recipient (`OWNER_EMAIL`) in `server/.env`. SMTP is not used.
 
 ## Run the front end
 

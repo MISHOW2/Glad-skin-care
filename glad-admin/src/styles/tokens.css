@@ -1,0 +1,25 @@
+/* Design tokens: change colours / fonts / radii here and the whole admin follows. */
+:root {
+  --cream: #fbf7f2;
+  --surface: #fffdfb;
+  --surface-alt: #f8f1e8;
+  --line: #eadfd2;
+  --ink: #2a160c;
+  --muted: #7a6556;
+  --rust: #b5421f;
+  --rust-dark: #9a3519;
+  --rust-soft: #f6e4da;
+  --gold: #c58a1e;
+  --danger: #c0361b;
+
+  --font-serif: 'Cormorant Garamond', 'Playfair Display', Georgia, serif;
+  --font-sans: 'Nunito Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-script: 'Playfair Display', Georgia, serif;
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 18px;
+  --shadow: 0 1px 2px rgba(60, 30, 10, 0.04), 0 4px 14px rgba(60, 30, 10, 0.04);
+
+  --sidebar-width: 232px;
+}
