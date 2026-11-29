@@ -1,4 +1,5 @@
 import { pool } from '../db.js'
+import nodemailer from 'nodemailer'
 
 const logoUrl = 'https://res.cloudinary.com/dijnv3tln/image/upload/v1795949540/logo.jpg'
 
@@ -221,11 +222,11 @@ export function buildPaymentFailedEmail(order, retryUrl) {
   return buildEmail(order, {
     subject: `Your payment didn't go through — ${order.orderNumber}`,
     heading: 'We could not complete your payment',
-    message: `Paystack reported that the payment for order ${order.orderNumber} did not go through. You can try again using the secure link below.`,
+    message: `PayFast reported that the payment for order ${order.orderNumber} did not go through. You can try again using the secure link below.`,
     buttonLabel: 'Try payment again',
     buttonUrl: retryUrl,
     detailHeading: 'PAYMENT ATTEMPT',
-    details: [{ label: 'Payment provider', value: 'Paystack' }]
+    details: [{ label: 'Payment provider', value: 'PayFast sandbox' }]
   })
 }
 
@@ -245,7 +246,7 @@ export function buildDuplicatePaymentOwnerEmail(order, payment) {
     message: `A second successful payment was received for order ${order.orderNumber}. Please review this transaction for a manual refund.`,
     detailHeading: 'PAYMENT TO REVIEW',
     details: [
-      { label: 'Paystack reference', value: payment.reference },
+      { label: 'PayFast reference', value: payment.reference },
       { label: 'Payment amount', value: formatPrice(payment.amount) }
     ],
     includeContact: true
@@ -279,9 +280,45 @@ export function buildDeliveredEmail(order) {
 }
 
 export async function sendEmail(message) {
-  throw new Error(
-    'Email delivery is paused during testing. Choose an HTTPS email provider before production.'
-  )
+  const provider = process.env.EMAIL_PROVIDER || 'smtp'
+  if (provider === 'disabled') {
+    throw new Error('Email delivery is disabled. Set EMAIL_PROVIDER=smtp to enable SMTP delivery.')
+  }
+  if (provider !== 'smtp') {
+    throw new Error(`Unsupported EMAIL_PROVIDER "${provider}". Set EMAIL_PROVIDER=smtp.`)
+  }
+
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD } = process.env
+  const missing = [
+    ['SMTP_HOST', SMTP_HOST],
+    ['SMTP_PORT', SMTP_PORT],
+    ['SMTP_USER', SMTP_USER],
+    ['SMTP_PASSWORD', SMTP_PASSWORD]
+  ].filter(([, value]) => !value?.trim()).map(([key]) => key)
+  if (missing.length) {
+    throw new Error(`SMTP email delivery is not configured. Set ${missing.join(', ')} in server/.env.`)
+  }
+
+  const port = Number(SMTP_PORT)
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error('SMTP_PORT must be a valid port number.')
+  }
+
+  const transport = nodemailer.createTransport({
+    host: SMTP_HOST,
+    port,
+    secure: port === 465,
+    requireTLS: port === 587,
+    auth: { user: SMTP_USER, pass: SMTP_PASSWORD }
+  })
+  try {
+    const result = await transport.sendMail(message)
+    if (!result.accepted?.length) {
+      throw new Error('SMTP server did not accept the email recipient.')
+    }
+  } finally {
+    transport.close()
+  }
 }
 
 async function deliverOnce({ order, paymentId = null, type, recipient, message }) {

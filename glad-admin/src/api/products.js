@@ -4,7 +4,6 @@ import { products } from '../data/mockDb.js';
 // Expected API:
 //   GET   /products           -> Product[]            (you already have this)
 //   GET   /products/:id       -> Product              (you already have this)
-//   POST  /products           -> Product
 //   PUT   /products/:id       -> Product
 //   PATCH /products/:id       { visible } -> Product
 
@@ -21,22 +20,8 @@ export async function getProduct(id) {
 }
 
 export async function saveProduct(product) {
-  const isNew = !product.id;
-  if (!USE_MOCK) {
-    return isNew
-      ? request('/products', { method: 'POST', body: product })
-      : request(`/products/${product.id}`, { method: 'PUT', body: product });
-  }
-
-  if (isNew) {
-    const created = {
-      ...product,
-      id: product.name.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-'),
-      visible: true,
-    };
-    products.push(created);
-    return simulate(created);
-  }
+  if (!product.id) throw new Error('Product ID is required.');
+  if (!USE_MOCK) return request(`/products/${product.id}`, { method: 'PUT', body: product });
   const index = products.findIndex((p) => p.id === product.id);
   products[index] = { ...products[index], ...product };
   return simulate(products[index]);

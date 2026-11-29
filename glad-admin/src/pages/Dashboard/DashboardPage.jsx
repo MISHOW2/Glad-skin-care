@@ -3,10 +3,8 @@ import PageHeader from '../../components/ui/PageHeader.jsx';
 import Icon from '../../components/ui/Icon.jsx';
 import Button from '../../components/ui/Button.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
-import ProductThumb from '../../components/ui/ProductThumb.jsx';
-import Skeleton, { SkeletonRows } from '../../components/ui/Skeleton.jsx';
+import { SkeletonRows } from '../../components/ui/Skeleton.jsx';
 import StatCard from './StatCard.jsx';
-import SalesChart from './SalesChart.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { getDashboard } from '../../api/dashboard.js';
 import { formatDateTime, formatPrice, pluralise } from '../../utils/format.js';
@@ -24,39 +22,8 @@ export default function DashboardPage() {
       <section className="stat-grid">
         <StatCard loading={loading} icon="chart" label="TODAY’S SALES" value={formatPrice(stats?.todaySales)} note="Paid orders today" />
         <StatCard loading={loading} icon="package" label="ORDERS TO PACK" value={stats?.ordersToPack} note="Awaiting fulfilment" />
-        <StatCard loading={loading} icon="cart" label="ORDERS THIS MONTH" value={stats?.ordersThisMonth} note="All statuses" />
-        <StatCard loading={loading} icon="coins" label="REVENUE THIS MONTH" value={formatPrice(stats?.revenueThisMonth)} note="Paid orders only" />
-      </section>
-
-      <section className="dash-grid">
-        <div className="card">
-          <div className="card__head">
-            <h2>Sales (Last 30 Days)</h2>
-          </div>
-          {loading ? <Skeleton height={240} radius={12} /> : <SalesChart points={data.salesSeries} />}
-        </div>
-
-        <div className="card">
-          <div className="card__head">
-            <h2>Best-Selling Products</h2>
-            <Link to="/products" className="link-arrow">
-              View all products <Icon name="arrow-right" size={16} />
-            </Link>
-          </div>
-          <ul className="best-sellers">
-            {loading
-              ? Array.from({ length: 5 }, (_, i) => (
-                  <li key={i}><Skeleton height={44} radius={10} /></li>
-                ))
-              : data.bestSellers.map((p) => (
-                  <li key={p.id}>
-                    <ProductThumb src={p.image} name={p.name} size={44} />
-                    <span>{p.name}</span>
-                    <strong>{p.sold} sold</strong>
-                  </li>
-                ))}
-          </ul>
-        </div>
+        <StatCard loading={loading} icon="cart" label="ORDERS THIS MONTH" value={stats?.ordersThisMonth} note="Paid, excluding cancelled" />
+        <StatCard loading={loading} icon="coins" label="REVENUE THIS MONTH" value={formatPrice(stats?.revenueThisMonth)} note="Paid, excluding cancelled" />
       </section>
 
       <section className="card">

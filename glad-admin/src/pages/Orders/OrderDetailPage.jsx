@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams } from 'react-router-dom';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Button from '../../components/ui/Button.jsx';
+import Field from '../../components/ui/Field.jsx';
 import Modal from '../../components/ui/Modal.jsx';
 import StatusBadge from '../../components/ui/StatusBadge.jsx';
 import ProductThumb from '../../components/ui/ProductThumb.jsx';
@@ -9,7 +10,7 @@ import Skeleton from '../../components/ui/Skeleton.jsx';
 import OrderTimeline from './OrderTimeline.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../context/ToastContext.jsx';
-import { addOrderNote, getOrder, updateOrderStatus } from '../../api/orders.js';
+import { getOrder, updateOrderStatus } from '../../api/orders.js';
 import { FULFILMENT_FLOW, getStatusMeta } from '../../constants/status.js';
 import { formatDateTime, formatPrice } from '../../utils/format.js';
 
@@ -19,9 +20,10 @@ export default function OrderDetailPage() {
   const { data: order, loading, error, reload } = useAsync(() => getOrder(id), [id]);
 
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [shippingOpen, setShippingOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [noteText, setNoteText] = useState('');
-  const [addingNote, setAddingNote] = useState(false);
+  const [shipping, setShipping] = useState({ courier: '', trackingNumber: '', trackingUrl: '' });
+  const [shippingErrors, setShippingErrors] = useState({});
 
   if (error) return <p className="page-error">{error.message}</p>;
   if (loading && !order) {
@@ -34,13 +36,15 @@ export default function OrderDetailPage() {
   }
 
   const flowIndex = FULFILMENT_FLOW.indexOf(order.status);
-  const nextStatus = flowIndex >= 0 ? FULFILMENT_FLOW[flowIndex + 1] : null;
+  const nextStatus = order.payment.status === 'paid' && flowIndex >= 0
+    ? FULFILMENT_FLOW[flowIndex + 1]
+    : null;
   const isClosed = order.status === 'cancelled' || order.status === 'delivered';
 
-  const changeStatus = async (status, message) => {
+  const changeStatus = async (status, message, details = {}) => {
     setSaving(true);
     try {
-      await updateOrderStatus(order.id, status);
+      await updateOrderStatus(order.id, status, details);
       await reload();
       toast(message);
     } catch (err) {
@@ -48,22 +52,24 @@ export default function OrderDetailPage() {
     } finally {
       setSaving(false);
       setCancelOpen(false);
+      setShippingOpen(false);
     }
   };
 
-  const saveNote = async () => {
-    if (!noteText.trim()) return;
-    setAddingNote(true);
-    try {
-      await addOrderNote(order.id, noteText.trim());
-      setNoteText('');
-      await reload();
-      toast('Note added');
-    } catch (err) {
-      toast(err.message, 'error');
-    } finally {
-      setAddingNote(false);
+  const confirmShipping = () => {
+    const errors = {};
+    if (!shipping.courier.trim()) errors.courier = 'Courier is required';
+    if (!shipping.trackingNumber.trim()) errors.trackingNumber = 'Tracking number is required';
+    if (shipping.trackingUrl.trim()) {
+      try {
+        if (new URL(shipping.trackingUrl).protocol !== 'https:') errors.trackingUrl = 'Tracking link must use HTTPS';
+      } catch {
+        errors.trackingUrl = 'Enter a valid HTTPS tracking link';
+      }
     }
+    setShippingErrors(errors);
+    if (Object.keys(errors).length) return;
+    changeStatus('shipped', 'Marked as Shipped', shipping);
   };
 
   return (
@@ -135,31 +141,6 @@ export default function OrderDetailPage() {
               </dl>
             </section>
 
-            <section className="card">
-              <h2>Order Notes</h2>
-              {order.notes.length === 0 ? (
-                <p className="muted">No notes yet.</p>
-              ) : (
-                <ul className="notes">
-                  {order.notes.map((note) => (
-                    <li key={note.at}>
-                      {note.text}
-                      <small>{formatDateTime(note.at)}</small>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <textarea
-                className="field__control"
-                rows={2}
-                value={noteText}
-                onChange={(e) => setNoteText(e.target.value)}
-                placeholder="Write a note…"
-              />
-              <Button variant="outline" size="sm" onClick={saveNote} loading={addingNote} className="notes__add">
-                Add note
-              </Button>
-            </section>
           </div>
         </div>
 
@@ -179,9 +160,21 @@ export default function OrderDetailPage() {
             <dl className="info">
               <div>
                 <dt>Delivery address</dt>
-                <dd>{order.address.street}, {order.address.city} {order.address.postalCode}</dd>
+                <dd className="address-fields">
+                  <span>{order.address.street}</span>
+                  {order.address.suburb && <span>{order.address.suburb}</span>}
+                  <span>{order.address.city}</span>
+                  <span>{order.address.province}</span>
+                  <span>{order.address.postalCode}</span>
+                  {order.address.storeLocation && <span>Collection point: {order.address.storeLocation}</span>}
+                </dd>
               </div>
               <div><dt>Delivery option</dt><dd>{order.deliveryName}</dd></div>
+              {order.courier && <div><dt>Courier</dt><dd>{order.courier}</dd></div>}
+              {order.trackingNumber && <div><dt>Tracking number</dt><dd>{order.trackingNumber}</dd></div>}
+              {order.trackingUrl && (
+                <div><dt>Tracking link</dt><dd><a href={order.trackingUrl} target="_blank" rel="noreferrer">Track order</a></dd></div>
+              )}
             </dl>
           </section>
 
@@ -193,9 +186,9 @@ export default function OrderDetailPage() {
               <Button
                 block
                 loading={saving}
-                onClick={() =>
-                  changeStatus(nextStatus, `Marked as ${getStatusMeta('fulfilment', nextStatus).label}`)
-                }
+                onClick={() => nextStatus === 'shipped'
+                  ? setShippingOpen(true)
+                  : changeStatus(nextStatus, `Marked as ${getStatusMeta('fulfilment', nextStatus).label}`)}
               >
                 Update status → {getStatusMeta('fulfilment', nextStatus).label}
               </Button>
@@ -221,7 +214,46 @@ export default function OrderDetailPage() {
         cancelLabel="Keep order"
         loading={saving}
       >
-        <p>This can’t be undone.</p>
+        <p>
+          This can’t be undone.
+          {order.payment.status === 'paid' && ' The refund must be processed separately in Paystack.'}
+        </p>
+      </Modal>
+
+      <Modal
+        open={shippingOpen}
+        title={`Ship order #${order.id}`}
+        onClose={() => setShippingOpen(false)}
+        onConfirm={confirmShipping}
+        confirmLabel="Mark as shipped"
+        cancelLabel="Go back"
+        loading={saving}
+      >
+        <div className="shipping-fields">
+          <Field
+            label="Courier"
+            required
+            value={shipping.courier}
+            onChange={(event) => setShipping((current) => ({ ...current, courier: event.target.value }))}
+            error={shippingErrors.courier}
+          />
+          <Field
+            label="Tracking number"
+            required
+            value={shipping.trackingNumber}
+            onChange={(event) => setShipping((current) => ({ ...current, trackingNumber: event.target.value }))}
+            error={shippingErrors.trackingNumber}
+          />
+          <Field
+            label="Tracking link (optional)"
+            type="url"
+            inputMode="url"
+            value={shipping.trackingUrl}
+            onChange={(event) => setShipping((current) => ({ ...current, trackingUrl: event.target.value }))}
+            placeholder="https://..."
+            error={shippingErrors.trackingUrl}
+          />
+        </div>
       </Modal>
     </>
   );

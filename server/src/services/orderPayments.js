@@ -146,7 +146,7 @@ export async function markPaymentSuccessful({ reference, amount, currency }) {
       logEmailError('Paid-order', error)
     )
   } else if (result.kind === 'duplicate') {
-    console.error(`Additional successful Paystack payment for order ${result.order.orderNumber}.`)
+    console.error(`Additional successful PayFast payment for order ${result.order.orderNumber}.`)
     void sendDuplicatePaymentOwnerEmail(result.order, result.paymentId).catch((error) =>
       logEmailError('Duplicate-payment owner notice', error)
     )

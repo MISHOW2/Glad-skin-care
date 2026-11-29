@@ -1,9 +1,9 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { pool } from '../db.js'
 import {
-  getMissingPaystackConfiguration,
+  getMissingPayfastConfiguration,
   initializeTransaction
-} from '../services/paystack.js'
+} from '../services/payfast.js'
 
 const ORDER_REFERENCE_LOCK_ID = 9173001
 
@@ -85,10 +85,10 @@ export async function createOrder(req, res) {
     return res.status(400).json({ error: 'Incomplete address' })
   }
 
-  const missingConfiguration = getMissingPaystackConfiguration()
+  const missingConfiguration = getMissingPayfastConfiguration()
   if (missingConfiguration.length > 0) {
     return res.status(503).json({
-      error: `Paystack test checkout is not configured. Set ${missingConfiguration.join(', ')} in server/.env.`
+      error: `PayFast sandbox checkout is not configured. Set ${missingConfiguration.join(', ')} in server/.env.`
     })
   }
 
@@ -151,18 +151,14 @@ export async function createOrder(req, res) {
     const reference = `GZA-${randomUUID()}`
     const retryToken = randomBytes(32).toString('base64url')
     const retryTokenHash = createHash('sha256').update(retryToken).digest('hex')
-    const callbackUrl = new URL(
-      `/order-confirmation/${encodeURIComponent(orderNumber)}?reference=${encodeURIComponent(reference)}`,
-      process.env.CLIENT_URL
-    ).toString()
 
     const orderResult = await client.query(`
       INSERT INTO orders (
-        order_reference, order_number, paystack_reference, email, phone,
-        first_name, last_name, street, suburb, city, postal_code, province,
-        store_location, delivery_option_id, delivery_fee, subtotal, total
+        order_reference, order_number, payfast_reference, paystack_reference,
+        email, phone, first_name, last_name, street, suburb, city, postal_code,
+        province, store_location, delivery_option_id, delivery_fee, subtotal, total
       )
-      VALUES ($1, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+      VALUES ($1, $1, $2, NULL, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING id
     `, [
       orderNumber,
@@ -195,13 +191,19 @@ export async function createOrder(req, res) {
       email: contact.email.trim(),
       amount: total,
       reference,
-      callbackUrl
+      itemName: `Glad Skincare order ${orderNumber}`,
+      returnUrl: new URL(
+        `/order-confirmation/${encodeURIComponent(orderNumber)}?reference=${encodeURIComponent(reference)}`,
+        process.env.CLIENT_URL
+      ).toString(),
+      cancelUrl: new URL('/checkout?payment=cancelled', process.env.CLIENT_URL).toString(),
+      notifyUrl: process.env.PAYFAST_NOTIFY_URL
     })
 
     await client.query(`
-      INSERT INTO payments (order_id, reference, status, amount, currency, authorization_url)
-      VALUES ($1, $2, 'pending', $3, 'ZAR', $4)
-    `, [orderId, reference, total, payment.authorizationUrl])
+      INSERT INTO payments (order_id, reference, status, amount, currency)
+      VALUES ($1, $2, 'pending', $3, 'ZAR')
+    `, [orderId, reference, total])
     await client.query(`
       INSERT INTO payment_retry_tokens (payment_id, token_hash)
       SELECT id, $2 FROM payments WHERE reference = $1
@@ -216,10 +218,7 @@ export async function createOrder(req, res) {
       orderNumber,
       total,
       retryToken,
-      payment: {
-        reference: payment.reference,
-        authorizationUrl: payment.authorizationUrl
-      }
+      payment
     })
   } catch (error) {
     if (transactionStarted) await client.query('ROLLBACK')

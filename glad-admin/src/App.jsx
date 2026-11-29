@@ -21,7 +21,6 @@ export default function App() {
         <Route path="/orders" element={<OrdersPage />} />
         <Route path="/orders/:id" element={<OrderDetailPage />} />
         <Route path="/products" element={<ProductsPage />} />
-        <Route path="/products/new" element={<ProductEditPage />} />
         <Route path="/products/:id" element={<ProductEditPage />} />
         <Route path="/delivery" element={<DeliveryPage />} />
         <Route path="/settings" element={<SettingsPage />} />

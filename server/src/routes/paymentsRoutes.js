@@ -1,14 +1,14 @@
 import express from 'express'
 import {
-  receivePaystackWebhook,
+  getOrderSummary,
   startRetryPayment,
   verifyPayment
 } from '../controllers/paymentsController.js'
 
 const router = express.Router()
 
-router.post('/webhook', express.raw({ type: 'application/json' }), receivePaystackWebhook)
 router.get('/verify/:reference', verifyPayment)
+router.get('/summary/:orderNumber/:reference', getOrderSummary)
 router.post('/retry/:token', startRetryPayment)
 
 export default router

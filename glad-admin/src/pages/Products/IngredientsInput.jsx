@@ -3,7 +3,7 @@ import Icon from '../../components/ui/Icon.jsx';
 import Button from '../../components/ui/Button.jsx';
 
 // Chips + "Add an ingredient…" input. `value` is a string[]; `onChange` gets the new array.
-export default function IngredientsInput({ value, onChange, error }) {
+export default function IngredientsInput({ value = [], onChange }) {
   const [draft, setDraft] = useState('');
 
   const add = () => {
@@ -14,8 +14,8 @@ export default function IngredientsInput({ value, onChange, error }) {
   };
 
   return (
-    <div className={`field ${error ? 'field--error' : ''}`}>
-      <label className="field__label">Ingredients <span className="field__required">*</span></label>
+    <div className="field">
+      <label className="field__label">Ingredients</label>
       <div className="chips">
         {value.map((item) => (
           <span key={item} className="chip">
@@ -41,7 +41,6 @@ export default function IngredientsInput({ value, onChange, error }) {
         />
         <Button type="button" variant="outline" onClick={add}>Add</Button>
       </div>
-      {error && <p className="field__error">{error}</p>}
     </div>
   );
 }

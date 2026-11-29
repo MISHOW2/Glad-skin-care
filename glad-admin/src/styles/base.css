@@ -14,7 +14,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-h1, h2, h3 { font-family: var(--font-serif); font-weight: 700; margin: 0; letter-spacing: 0.1px; }
+h1, h2, h3 { font-family: var(--font-sans); font-weight: 700; margin: 0; letter-spacing: 0.1px; }
 h1 { font-size: 2.2rem; line-height: 1.1; }
 h2 { font-size: 1.35rem; }
 p { margin: 0; }
@@ -28,7 +28,7 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 28px 0; }
 :focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; }
 
 .muted { color: var(--muted); }
-.serif { font-family: var(--font-serif); font-size: 1.15rem; }
+.serif { font-family: var(--font-sans); font-size: 1.15rem; }
 .right { text-align: right; }
 .stack { display: grid; gap: 14px; }
 .page-error { color: var(--danger); padding: 24px 0; }

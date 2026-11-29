@@ -10,6 +10,7 @@ import {
 } from '../src/services/emails.js'
 
 const originalClientUrl = process.env.CLIENT_URL
+const originalEmailProvider = process.env.EMAIL_PROVIDER
 process.env.CLIENT_URL = 'https://gladskincare.example'
 
 const order = {
@@ -41,6 +42,8 @@ const order = {
 test.after(() => {
   if (originalClientUrl === undefined) delete process.env.CLIENT_URL
   else process.env.CLIENT_URL = originalClientUrl
+  if (originalEmailProvider === undefined) delete process.env.EMAIL_PROVIDER
+  else process.env.EMAIL_PROVIDER = originalEmailProvider
 })
 
 test('confirmation and owner emails share order data and escape customer input', () => {
@@ -92,6 +95,23 @@ test('delivered email has a shared order receipt without signed-for wording', ()
   assert.doesNotMatch(email.html, /signed for by/)
 })
 
-test('email sending remains explicitly disabled until an HTTPS provider is selected', async () => {
-  await assert.rejects(sendEmail({ to: 'buyer@example.com' }), /paused during testing/)
+test('email sending can be explicitly disabled', async () => {
+  process.env.EMAIL_PROVIDER = 'disabled'
+  await assert.rejects(sendEmail({ to: 'buyer@example.com' }), /EMAIL_PROVIDER=smtp/)
+})
+
+test('SMTP delivery reports missing configuration without attempting to connect', async () => {
+  const originalSmtpHost = process.env.SMTP_HOST
+  const originalSmtpPort = process.env.SMTP_PORT
+  process.env.EMAIL_PROVIDER = 'smtp'
+  delete process.env.SMTP_HOST
+  delete process.env.SMTP_PORT
+  try {
+    await assert.rejects(sendEmail({ to: 'buyer@example.com' }), /SMTP_HOST, SMTP_PORT/)
+  } finally {
+    if (originalSmtpHost === undefined) delete process.env.SMTP_HOST
+    else process.env.SMTP_HOST = originalSmtpHost
+    if (originalSmtpPort === undefined) delete process.env.SMTP_PORT
+    else process.env.SMTP_PORT = originalSmtpPort
+  }
 })

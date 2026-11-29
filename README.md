@@ -8,11 +8,11 @@ npm install
 npm run dev
 ```
 
-Copy `server/.env.example` to `server/.env`. Set `DATABASE_URL`, `CLIENT_URL`, and Paystack **test** credentials (`PAYSTACK_SECRET_KEY` must start with `sk_test_`). Keep `.env` private; it is ignored by Git. Checkout rejects live Paystack keys.
+Copy `server/.env.example` to `server/.env`. Set `DATABASE_URL`, `CLIENT_URL`, and your existing PayFast sandbox merchant ID, merchant key, and passphrase. Keep `.env` private; it is ignored by Git. Checkout only accepts PayFast's sandbox process URL (`https://sandbox.payfast.co.za/eng/process`).
 
-The API listens on `http://localhost:3000`. New orders and their items are written in one database transaction. Amounts are calculated server-side and stored as integer cents (ZAR). Paystack verification is performed by the API on the browser return; `POST /api/payments/webhook` accepts only the raw request body signed with `Paystack-Signature`. Configure `PAYSTACK_WEBHOOK_SECRET` from Paystack’s webhook signing secret when enabling webhooks. The deprecated `X-Paystack-Signature` is not accepted.
+The API listens on `http://localhost:3000`. New orders, items, and payment attempts are written in one database transaction. Amounts are calculated server-side and stored as integer cents (ZAR). The return page reads the saved payment status; only a signed PayFast ITN that PayFast also validates can change that status. The ITN route is `POST /api/payments/payfast/itn`.
 
-The checkout return page needs no public tunnel because the customer’s browser returns to `CLIENT_URL`. Paystack webhooks do require a publicly reachable HTTPS API URL. Orders remain pending until verification or a valid webhook confirms payment.
+PayFast must reach a public HTTPS notification URL to confirm a payment. Start the API, then run `npm run tunnel:webhook:proxy` in another `server` terminal. In a third terminal, run `cloudflared tunnel --url http://127.0.0.1:3100`. Set `PAYFAST_NOTIFY_URL` in `server/.env` to the tunnel URL ending in `/api/payments/payfast/itn`, then restart the API. The tunnel proxy exposes only this notification route; other API routes return 404. Keep all three processes running while testing. A Quick Tunnel URL changes when stopped. The customer return itself uses `CLIENT_URL` and does not need a tunnel.
 
 For an existing database, apply these migrations in order:
 
@@ -20,7 +20,7 @@ For an existing database, apply these migrations in order:
 2. `server/migrations/003-payfast-payment.sql` (retained for databases that previously used PayFast)
 3. `server/migrations/004-paystack-orders-and-emails.sql`
 
-The additive Paystack migration preserves existing orders and payment-history columns. `server/schema.sql` describes the complete schema for a new database.
+The additive migration preserves existing orders and payment-history columns. Its `payments` table keeps multiple provider attempts per order. `server/schema.sql` describes the complete schema for a new database.
 
 PEP delivery options require a collection-store field at checkout. A suburb is required for every order. No estimated arrival dates are shown in order emails until delivery timing is confirmed. No admin routes, customer accounts, or tracking page are included.
 

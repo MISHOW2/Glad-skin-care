@@ -1,4 +1,5 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import * as authApi from '../api/auth.js';
 
 const AuthContext = createContext(null);
@@ -15,6 +16,7 @@ const readUser = () => {
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readUser);
+  const navigate = useNavigate();
 
   const login = async (email, password) => {
     const { token, user: loggedIn } = await authApi.login(email, password);
@@ -28,6 +30,15 @@ export function AuthProvider({ children }) {
     localStorage.removeItem(USER_KEY);
     setUser(null);
   };
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      logout();
+      navigate('/login', { replace: true });
+    };
+    window.addEventListener('admin:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('admin:unauthorized', handleUnauthorized);
+  }, [navigate]);
 
   return (
     <AuthContext.Provider value={{ user, isAuthenticated: Boolean(user), login, logout }}>

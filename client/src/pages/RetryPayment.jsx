@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { startPaymentRetry } from '../api'
+import { submitPaymentForm } from '../utils/submitPaymentForm'
 
 export default function RetryPayment() {
   const { token } = useParams()
@@ -14,16 +15,19 @@ export default function RetryPayment() {
     startPaymentRetry(token)
       .then((result) => {
         try {
-          window.sessionStorage.removeItem(`payment-retry:${result.orderNumber}`)
+          window.sessionStorage.setItem(
+            `payment-retry:${result.orderNumber}`,
+            result.retryToken
+          )
         } catch (storageError) {
-          console.warn('Could not remove the payment retry token from session storage.', storageError)
+          console.warn('Could not store the next payment retry token.', storageError)
         }
-        window.location.replace(result.authorizationUrl)
+        submitPaymentForm(result.payment)
       })
       .catch((requestError) => {
         setError(requestError instanceof Error
           ? requestError.message
-          : 'Unable to restart payment.')
+          : 'Unable to restart PayFast payment.')
       })
   }, [token])
 
@@ -32,7 +36,7 @@ export default function RetryPayment() {
       <h1>Try payment again</h1>
       {error
         ? <p role="alert">{error}</p>
-        : <p role="status">Preparing your secure Paystack checkout…</p>}
+        : <p role="status">Preparing your secure PayFast sandbox checkout…</p>}
       {error && <Link to="/contact" className="btn pill">Contact us</Link>}
     </div>
   )

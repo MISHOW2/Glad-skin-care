@@ -16,10 +16,6 @@ export default function Topbar({ onMenuClick }) {
       </div>
 
       <div className="topbar__right">
-        <button className="topbar__bell" aria-label="Notifications">
-          <Icon name="bell" />
-          <span className="topbar__dot" />
-        </button>
         <div className="topbar__user">
           <span className="avatar">{initials(user?.name)}</span>
           <span className="topbar__user-text">

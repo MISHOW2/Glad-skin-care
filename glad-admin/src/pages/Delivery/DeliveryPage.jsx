@@ -1,13 +1,19 @@
 import { useEffect, useState } from 'react';
 import PageHeader from '../../components/ui/PageHeader.jsx';
 import Button from '../../components/ui/Button.jsx';
-import Icon from '../../components/ui/Icon.jsx';
 import Skeleton from '../../components/ui/Skeleton.jsx';
 import DeliveryRow from './DeliveryRow.jsx';
 import { useAsync } from '../../hooks/useAsync.js';
 import { useToast } from '../../context/ToastContext.jsx';
 import { getDeliveryOptions, saveDeliveryOptions } from '../../api/delivery.js';
-import { centsToRands, randsToCents } from '../../utils/format.js';
+import { centsToRands } from '../../utils/format.js';
+
+function parseDeliveryPrice(value) {
+  const price = String(value).trim();
+  if (!/^\d+(?:\.\d{1,2})?$/.test(price)) return null;
+  const cents = Number(price) * 100;
+  return Number.isSafeInteger(cents) && cents >= 0 ? cents : null;
+}
 
 export default function DeliveryPage() {
   const { data, loading, error } = useAsync(getDeliveryOptions, []);
@@ -21,24 +27,19 @@ export default function DeliveryPage() {
   }, [data]);
 
   const updateRow = (id, next) => setRows((list) => list.map((r) => (r.id === id ? next : r)));
-  const removeRow = (id) => setRows((list) => list.filter((r) => r.id !== id));
-  const moveRow = (index, direction) =>
-    setRows((list) => {
-      const copy = [...list];
-      [copy[index], copy[index + direction]] = [copy[index + direction], copy[index]];
-      return copy;
-    });
-  const addRow = () =>
-    setRows((list) => [...list, { id: `option-${Date.now()}`, name: '', estimate: '', price: '0.00', active: true }]);
-
   const save = async () => {
-    if (rows.some((r) => !r.name.trim() || !r.estimate.trim())) {
+    const prices = rows.map((row) => parseDeliveryPrice(row.price));
+    if (rows.some((row) => !row.name.trim() || !row.estimate.trim())) {
       toast('Every option needs a name and estimated time.', 'error');
+      return;
+    }
+    if (prices.some((price) => price === null)) {
+      toast('Enter a valid delivery price of zero or more.', 'error');
       return;
     }
     setSaving(true);
     try {
-      await saveDeliveryOptions(rows.map((r) => ({ ...r, price: randsToCents(r.price) })));
+      await saveDeliveryOptions(rows.map((row, index) => ({ ...row, price: prices[index] })));
       toast('Delivery options saved');
     } catch (err) {
       toast(err.message, 'error');
@@ -61,24 +62,14 @@ export default function DeliveryPage() {
       <div className="stack">
         {loading && !data
           ? Array.from({ length: 3 }, (_, i) => <Skeleton key={i} height={96} radius={16} />)
-          : rows.map((row, i) => (
+          : rows.map((row) => (
               <DeliveryRow
                 key={row.id}
                 option={row}
-                isFirst={i === 0}
-                isLast={i === rows.length - 1}
                 onChange={(next) => updateRow(row.id, next)}
-                onMove={(dir) => moveRow(i, dir)}
-                onRemove={() => removeRow(row.id)}
               />
             ))}
       </div>
-
-      {!loading && (
-        <Button variant="outline" onClick={addRow} className="add-option">
-          <Icon name="plus" size={16} /> Add delivery option
-        </Button>
-      )}
     </>
   );
 }

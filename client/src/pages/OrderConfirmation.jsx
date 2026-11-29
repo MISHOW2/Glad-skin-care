@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { verifyPayment } from '../api'
+import { getOrderSummary, verifyPayment } from '../api'
 import { useCart } from '../context/CartContext'
+import { formatPrice } from '../utils'
 import './OrderConfirmation.css'
 
 const paidStatuses = ['paid', 'packing', 'shipped', 'delivered']
@@ -35,7 +36,10 @@ export default function OrderConfirmation() {
     status: 'loading',
     orderNumber: orderId,
     error: '',
-    retryToken: ''
+    retryToken: '',
+    summary: null,
+    summaryLoading: true,
+    summaryError: ''
   })
 
   useEffect(() => {
@@ -54,19 +58,22 @@ export default function OrderConfirmation() {
         setOrder((current) => ({
           ...current,
           status: 'error',
-          error: 'Payment reference is missing. Please contact us to check your order.'
+          error: 'Payment reference is missing. Please contact us to check your order.',
+          summaryLoading: false,
+          summaryError: 'Payment reference is missing.'
         }))
         return
       }
       try {
         const result = await verifyPayment(reference, controller.signal)
         if (!active) return
-        setOrder({
+        setOrder((current) => ({
+          ...current,
           status: result.status,
           orderNumber: result.orderNumber,
           error: '',
           retryToken
-        })
+        }))
         if (paidStatuses.includes(result.status)) {
           clearCart()
           try {
@@ -86,6 +93,28 @@ export default function OrderConfirmation() {
           }))
         }
       }
+    }
+
+    if (reference) {
+      getOrderSummary(orderId, reference, controller.signal)
+        .then((summary) => {
+          if (!active) return
+          setOrder((current) => ({
+            ...current,
+            summary,
+            summaryLoading: false,
+            summaryError: ''
+          }))
+        })
+        .catch((error) => {
+          if (active && error.name !== 'AbortError') {
+            setOrder((current) => ({
+              ...current,
+              summaryLoading: false,
+              summaryError: error instanceof Error ? error.message : 'Could not load order details.'
+            }))
+          }
+        })
     }
 
     refreshStatus()
@@ -116,8 +145,8 @@ export default function OrderConfirmation() {
     : order.status === 'error'
       ? order.error
       : order.status === 'loading'
-      ? 'We’re checking your payment with Paystack.'
-      : 'Waiting for Paystack to confirm your payment.'
+      ? 'We’re checking your payment with PayFast.'
+      : 'Waiting for PayFast to confirm your payment.'
 
   return (
     <section className="order-confirmation-page" aria-labelledby="order-confirmation-title">
@@ -143,6 +172,40 @@ export default function OrderConfirmation() {
             <strong>{order.orderNumber}</strong>
           </div>
         </div>
+
+        {order.summaryLoading && <p className="order-summary-message">Loading your order details…</p>}
+        {order.summaryError && (
+          <p className="order-summary-message is-error" role="alert">
+            Could not load your products and prices. {order.summaryError} Refresh the page to try again.
+          </p>
+        )}
+        {order.summary && (
+          <section className="order-summary" aria-label="Order summary">
+            <h2>Items in your order</h2>
+            <ul className="order-summary-items">
+              {order.summary.items.map((item) => (
+                <li className="order-summary-item" key={item.productId}>
+                  {item.image && <img src={item.image} alt="" />}
+                  <div className="order-summary-item-copy">
+                    <strong>{item.name}</strong>
+                    <span>{item.size} · Qty {item.quantity} · {formatPrice(item.unitPrice)} each</span>
+                  </div>
+                  <strong className="order-summary-line-total">{formatPrice(item.lineTotal)}</strong>
+                </li>
+              ))}
+            </ul>
+            <div className="order-summary-totals">
+              <div><span>Subtotal</span><span>{formatPrice(order.summary.subtotal)}</span></div>
+              <div>
+                <span>Delivery ({order.summary.deliveryName})</span>
+                <span>{order.summary.deliveryFee ? formatPrice(order.summary.deliveryFee) : 'Free'}</span>
+              </div>
+              <div className="order-summary-total">
+                <strong>Total</strong><strong>{formatPrice(order.summary.total)}</strong>
+              </div>
+            </div>
+          </section>
+        )}
 
         {isFailed && order.retryToken && (
           <Link to={`/retry-payment/${order.retryToken}`} className="btn continue-shopping">

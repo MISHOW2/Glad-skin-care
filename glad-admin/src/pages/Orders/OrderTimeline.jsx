@@ -6,6 +6,9 @@ export default function OrderTimeline({ status, history }) {
   if (status === 'cancelled') {
     return <p className="timeline__cancelled">This order was cancelled.</p>;
   }
+  if (status === 'none') {
+    return <p className="timeline__cancelled">Fulfilment has not started.</p>;
+  }
 
   const currentIndex = FULFILMENT_FLOW.indexOf(status);
 

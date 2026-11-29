@@ -5,6 +5,7 @@ import ApiStatus from '../components/ApiStatus'
 import DeliveryOptions from '../components/checkout/DeliveryOptions'
 import { useApiData } from '../context/ApiDataContext'
 import { useCart } from '../context/CartContext'
+import { submitPaymentForm } from '../utils/submitPaymentForm'
 import { formatPrice } from '../utils'
 
 const provinces = ['Gauteng', 'Eastern Cape', 'Free State', 'KwaZulu-Natal', 'Limpopo',
@@ -82,7 +83,7 @@ export default function Checkout() {
       })
 
       window.sessionStorage.setItem(`payment-retry:${result.orderNumber}`, result.retryToken)
-      window.location.assign(result.payment.authorizationUrl)
+      submitPaymentForm(result.payment)
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your order.')
       setSubmitting(false)
@@ -151,7 +152,7 @@ export default function Checkout() {
           <button type="submit" className="btn pill" disabled={!delivery || submitting}>
             {submitting ? 'Processing…' : 'Pay'}
           </button>
-          <small>You’ll be redirected to Paystack’s secure test checkout.</small>
+          <small>You’ll be redirected to PayFast’s secure sandbox checkout.</small>
           {submitError && <p role="alert">{submitError}</p>}
         </aside>
       </form>

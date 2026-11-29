@@ -1,6 +1,7 @@
 // Single source of truth for order statuses. `tone` maps to a CSS class in ui.css.
 
 export const FULFILMENT_STATUSES = [
+  { value: 'none', label: 'None', tone: 'none' },
   { value: 'new', label: 'New', tone: 'new' },
   { value: 'packing', label: 'Packing', tone: 'packing' },
   { value: 'shipped', label: 'Shipped', tone: 'shipped' },
@@ -19,5 +20,5 @@ export const PAYMENT_STATUSES = [
 
 export const getStatusMeta = (type, value) => {
   const list = type === 'payment' ? PAYMENT_STATUSES : FULFILMENT_STATUSES;
-  return list.find((s) => s.value === value) || { label: value, tone: 'new' };
+  return list.find((s) => s.value === value) || { label: value || 'None', tone: 'none' };
 };

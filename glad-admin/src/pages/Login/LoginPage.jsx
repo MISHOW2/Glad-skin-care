@@ -4,11 +4,9 @@ import Icon from '../../components/ui/Icon.jsx';
 import Logo from '../../components/ui/Logo.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { useAuth } from '../../context/AuthContext.jsx';
-import { useToast } from '../../context/ToastContext.jsx';
 
 export default function LoginPage() {
   const { login, isAuthenticated } = useAuth();
-  const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -55,7 +53,7 @@ export default function LoginPage() {
             autoComplete="username"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@gladskincare.co.za"
+            placeholder="name@example.com"
           />
         </div>
 
@@ -85,13 +83,6 @@ export default function LoginPage() {
           Sign in
         </Button>
 
-        <button
-          type="button"
-          className="login__forgot"
-          onClick={() => toast('Password reset isn’t available yet.', 'error')}
-        >
-          Forgot your password?
-        </button>
       </form>
 
       <p className="login__tagline">NATURAL CARE FOR A BRIGHTER TOMORROW.</p>

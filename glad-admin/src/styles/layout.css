@@ -27,15 +27,13 @@
   display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px;
   padding: 18px 32px; border-top: 1px solid var(--line); color: var(--muted); font-size: 0.85rem;
 }
-.shell__footer em { font-family: var(--font-serif); font-size: 1.05rem; color: var(--ink); }
+.shell__footer em { font-family: var(--font-sans); font-size: 1.05rem; color: var(--ink); }
 .shell__scrim { display: none; }
 
 .topbar { display: flex; align-items: center; gap: 12px; padding: 18px 32px 6px; }
 .topbar__menu, .topbar__logo { display: none; }
 .topbar__menu { background: none; border: 0; padding: 6px; }
 .topbar__right { margin-left: auto; display: flex; align-items: center; gap: 18px; }
-.topbar__bell { position: relative; background: none; border: 0; padding: 6px; display: inline-flex; }
-.topbar__dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: var(--rust); }
 .topbar__user { display: flex; align-items: center; gap: 10px; }
 .topbar__user-text { display: grid; line-height: 1.2; }
 .topbar__user-text small { color: var(--muted); }
@@ -60,7 +58,7 @@
 
 /* ---------- Print (packing slip) ---------- */
 @media print {
-  .sidebar, .topbar, .shell__footer, .no-print, .toast-stack, .link-muted, .notes textarea, .notes__add,
+  .sidebar, .topbar, .shell__footer, .no-print, .toast-stack, .link-muted,
   .timeline + .btn, .btn { display: none !important; }
   body { background: #fff; }
   .shell__content { padding: 0; }

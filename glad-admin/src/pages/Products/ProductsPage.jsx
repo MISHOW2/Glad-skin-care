@@ -30,17 +30,12 @@ export default function ProductsPage() {
     <>
       <PageHeader
         title="Products"
-        subtitle="Add, edit or hide products from your online store."
-        actions={
-          <Button to="/products/new">
-            <Icon name="plus" size={18} /> Add Product
-          </Button>
-        }
+        subtitle="Edit or hide products from your online store."
       />
 
       <section className="card">
         {!loading && products.length === 0 ? (
-          <EmptyState title="No products yet" text="Add your first product to start selling." actionLabel="Add Product" actionTo="/products/new" />
+          <EmptyState title="No products yet" text="Products will appear here when they are added to the store." />
         ) : (
           <div className="table-wrap">
             <table className="table table--products">

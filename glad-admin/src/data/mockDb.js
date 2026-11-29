@@ -14,7 +14,15 @@ export const mockUser = {
   role: 'Admin',
   email: 'admin@gladskincare.co.za',
 };
-export const MOCK_PASSWORD = 'glad1234';
+export let MOCK_PASSWORD = 'glad1234';
+export const setMockPassword = (next) => {
+  MOCK_PASSWORD = next;
+};
+
+export let orderNotificationEmail = '';
+export const setOrderNotificationEmail = (next) => {
+  orderNotificationEmail = next;
+};
 
 export const products = [
   {
@@ -77,24 +85,11 @@ export const products = [
 ];
 
 export let deliveryOptions = [
-  { id: 'courier', name: 'Courier Guy door-to-door', estimate: '2-3 working days', price: 9900, active: true },
-  { id: 'pargo', name: 'Pargo pickup point', estimate: '3-5 working days', price: 6500, active: true },
-  { id: 'collect', name: 'Collect in Soweto', estimate: 'Same day', price: 0, active: false },
+  { id: 'pep-3-5', name: 'PEP', estimate: '3-5 days', price: 11000, active: true },
+  { id: 'pep-7-9', name: 'PEP', estimate: '7-9 days', price: 6000, active: true },
+  { id: 'aramex', name: 'Aramex door-to-door', estimate: 'Door-to-door', price: 11900, active: true },
 ];
-export const setDeliveryOptions = (next) => {
-  deliveryOptions = next;
-};
-
-export let settings = {
-  businessName: 'Glad Skincare',
-  email: 'hello@gladskincare.co.za',
-  phone: '071 234 5678',
-  address: '22 Vilakazi Street, Orlando West, Soweto 1804',
-  notificationEmail: 'orders@gladskincare.co.za',
-};
-export const setSettings = (next) => {
-  settings = next;
-};
+export const setDeliveryOptions = (next) => { deliveryOptions = next; };
 
 // --- Orders ---------------------------------------------------------------
 
@@ -112,15 +107,15 @@ const customers = [
 
 // [orderNumber, daysAgo, customerIndex, [[productId, qty], ...], payment, fulfilment, deliveryId]
 const orderSeed = [
-  [1043, 0, 0, [['turmeric-scrub', 1], ['body-lotion', 1]], 'paid', 'new', 'courier'],
-  [1042, 1, 1, [['charcoal-scrub', 1]], 'pending', 'packing', 'pargo'],
-  [1041, 2, 2, [['soap', 1], ['tissue-oil', 1], ['body-lotion', 1]], 'paid', 'shipped', 'courier'],
-  [1040, 3, 3, [['turmeric-scrub', 1]], 'failed', 'cancelled', 'pargo'],
-  [1039, 4, 4, [['soap', 1], ['tissue-oil', 1]], 'paid', 'delivered', 'courier'],
-  [1038, 5, 5, [['body-lotion', 1]], 'pending', 'new', 'pargo'],
-  [1037, 6, 6, [['turmeric-scrub', 2], ['charcoal-scrub', 1]], 'paid', 'shipped', 'courier'],
-  [1036, 7, 7, [['tissue-oil', 1]], 'paid', 'delivered', 'pargo'],
-  [1035, 8, 8, [['charcoal-scrub', 1], ['body-lotion', 1]], 'pending', 'packing', 'pargo'],
+  [1043, 0, 0, [['turmeric-scrub', 1], ['body-lotion', 1]], 'paid', 'new', 'pep-3-5'],
+  [1042, 1, 1, [['charcoal-scrub', 1]], 'pending', 'none', 'pep-7-9'],
+  [1041, 2, 2, [['soap', 1], ['tissue-oil', 1], ['body-lotion', 1]], 'paid', 'shipped', 'aramex'],
+  [1040, 3, 3, [['turmeric-scrub', 1]], 'failed', 'none', 'pep-7-9'],
+  [1039, 4, 4, [['soap', 1], ['tissue-oil', 1]], 'paid', 'delivered', 'aramex'],
+  [1038, 5, 5, [['body-lotion', 1]], 'pending', 'none', 'pep-3-5'],
+  [1037, 6, 6, [['turmeric-scrub', 2], ['charcoal-scrub', 1]], 'paid', 'shipped', 'pep-3-5'],
+  [1036, 7, 7, [['tissue-oil', 1]], 'paid', 'delivered', 'pep-7-9'],
+  [1035, 8, 8, [['charcoal-scrub', 1], ['body-lotion', 1]], 'pending', 'none', 'pep-7-9'],
 ];
 
 const buildOrder = ([num, ago, customerIdx, lines, payment, status, deliveryId]) => {
@@ -145,7 +140,14 @@ const buildOrder = ([num, ago, customerIdx, lines, payment, status, deliveryId])
     id: `GLD-${num}`,
     createdAt,
     customer: { name, email, phone },
-    address: { street: `${10 + customerIdx} Jacaranda Street`, city: 'Pretoria', postalCode: '0083' },
+    address: {
+      street: `${10 + customerIdx} Jacaranda Street`,
+      suburb: 'Hatfield',
+      city: 'Pretoria',
+      province: 'Gauteng',
+      postalCode: '0083',
+      storeLocation: delivery.name === 'PEP' ? 'Hatfield Plaza PEP' : null,
+    },
     items,
     deliveryName: delivery.name,
     deliveryPrice: delivery.price,
@@ -153,23 +155,16 @@ const buildOrder = ([num, ago, customerIdx, lines, payment, status, deliveryId])
     total: subtotal + delivery.price,
     payment: {
       status: payment,
-      method: 'PayFast (Card)',
-      reference: `PF-${88000 + num}`,
+      method: 'Paystack (Card)',
+      reference: `PSK-${88000 + num}`,
       paidAt: payment === 'paid' ? createdAt : null,
     },
     status,
-    history: [{ status: 'new', at: createdAt }],
-    notes: [],
+    courier: status === 'shipped' || status === 'delivered' ? delivery.name : null,
+    trackingNumber: status === 'shipped' || status === 'delivered' ? `TRK-${num}` : null,
+    trackingUrl: null,
+    history: status === 'none' ? [] : [{ status: 'new', at: createdAt }],
   };
 };
 
 export const orders = orderSeed.map(buildOrder);
-
-// A deterministic 30-day "sales" line for the dashboard chart (sample data only).
-export const buildSalesSeries = () =>
-  Array.from({ length: 30 }, (_, i) => {
-    const day = new Date();
-    day.setDate(day.getDate() - (29 - i));
-    const wave = Math.sin(i / 2.5) * 70 + Math.cos(i / 1.7) * 40;
-    return { date: day.toISOString(), total: Math.max(30, Math.round(120 + i * 11 + wave)) * 100 };
-  });
