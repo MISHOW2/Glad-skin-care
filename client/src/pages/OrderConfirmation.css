@@ -1,0 +1,205 @@
+.order-confirmation-page {
+  width: 100%;
+  padding: 2.35rem 1.5rem 0;
+  text-align: center;
+}
+
+.order-confirmation-content {
+  width: 100%;
+  max-width: 572px;
+  margin: 0 auto;
+}
+
+.receipt-icon {
+  display: grid;
+  width: 90px;
+  height: 90px;
+  margin: 0 auto 1.15rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #f5efe5;
+  color: var(--ink);
+}
+
+.receipt-icon svg {
+  width: 38px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.order-confirmation-page h1 {
+  margin: 0;
+  font-size: clamp(2.5rem, 5vw, 3.35rem);
+}
+
+.confirmation-intro {
+  margin-top: .45rem;
+  font-size: 1.2rem;
+}
+
+.payment-status {
+  display: flex;
+  min-height: 78px;
+  align-items: center;
+  gap: 1.15rem;
+  margin: 1.65rem 0 1.5rem;
+  padding: .8rem 1.5rem;
+  border-radius: 6px;
+  background: #f8f2e9;
+  text-align: left;
+}
+
+.payment-status-icon {
+  display: grid;
+  flex: 0 0 42px;
+  place-items: center;
+  color: var(--gold);
+}
+
+.payment-status-icon svg {
+  width: 36px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.payment-status-copy {
+  display: grid;
+  gap: .1rem;
+}
+
+.payment-status-copy strong {
+  font-size: 1.05rem;
+}
+
+.payment-status-copy > span {
+  color: var(--muted);
+}
+
+.payment-status.is-paid .payment-status-icon {
+  color: #43835a;
+}
+
+.payment-status.is-failed .payment-status-icon {
+  color: #a63e26;
+}
+
+.order-details {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 1.8rem;
+  border-block: 1px solid var(--border);
+  text-align: left;
+}
+
+.order-details > div {
+  display: grid;
+  gap: .1rem;
+  padding: .9rem .7rem;
+}
+
+.order-details > div + div {
+  border-left: 1px solid var(--border);
+  padding-left: 2.75rem;
+}
+
+.order-details span {
+  color: var(--muted);
+}
+
+.order-details strong {
+  font-size: 1.15rem;
+}
+
+.continue-shopping {
+  display: inline-flex;
+  min-width: 254px;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  padding: .75rem 1.4rem;
+  font-weight: 500;
+}
+
+.continue-shopping svg {
+  width: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+.confirmation-help {
+  margin-top: 1.55rem;
+  color: var(--muted);
+}
+
+.confirmation-help a {
+  color: var(--terracotta);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.confirmation-footer {
+  margin-top: 1.6rem;
+  border-top: 1px solid var(--border);
+  background: transparent;
+}
+
+.confirmation-footer-row {
+  display: flex;
+  width: min(1100px, calc(100% - 3rem));
+  min-height: 129px;
+  align-items: flex-start;
+  justify-content: space-between;
+  margin: 0 auto;
+  padding-top: 1.6rem;
+  color: var(--muted);
+  font-size: .9rem;
+}
+
+.confirmation-footer-row nav {
+  display: flex;
+  gap: 2.5rem;
+}
+
+@media (max-width: 600px) {
+  .order-confirmation-page {
+    padding: 2rem 1.25rem 0;
+  }
+
+  .receipt-icon {
+    width: 76px;
+    height: 76px;
+  }
+
+  .payment-status {
+    gap: .75rem;
+    padding-inline: 1rem;
+  }
+
+  .order-details > div + div {
+    padding-left: 1rem;
+  }
+
+  .order-details strong {
+    overflow-wrap: anywhere;
+    font-size: 1rem;
+  }
+
+  .confirmation-footer-row {
+    width: calc(100% - 2.5rem);
+    min-height: 88px;
+    padding-top: 1.25rem;
+  }
+
+  .confirmation-footer-row nav {
+    gap: 1.25rem;
+  }
+}

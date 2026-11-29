@@ -2,12 +2,14 @@ import { Link } from 'react-router-dom'
 import { useCart } from '../../context/CartContext'
 import CartIcon from '../cart/CartIcon'
 
+const logoUrl = 'https://res.cloudinary.com/dijnv3tln/image/upload/v1795949540/logo.jpg'
+
 export default function Header() {
   const { count } = useCart()
   return (
     <header className="header">
       <div className="container header-row">
-        <Link to="/"><img src="/images/logo.jpg" alt="Glad Skincare" className="logo" /></Link>
+        <Link to="/"><img src={logoUrl} alt="Glad Skincare" className="logo" /></Link>
         <nav>
           <Link to="/#shop">Shop</Link>
           <Link to="/about">About</Link>

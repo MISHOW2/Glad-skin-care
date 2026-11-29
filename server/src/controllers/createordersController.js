@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { pool } from '../db.js'
+import { getMissingPayfastConfiguration, initializeTransaction } from '../services/payfast.js'
 
 const ORDER_REFERENCE_LOCK_ID = 9173001
 
@@ -62,6 +63,17 @@ export async function getOrders(req, res) {
   res.json(rows.map((order) => ({ ...order, id: String(order.id) })))
 }
 
+export async function getOrderStatus(req, res) {
+  const { rows } = await pool.query(`
+    SELECT order_reference AS "orderReference", status, total
+    FROM orders
+    WHERE payfast_reference = $1
+  `, [req.params.reference])
+
+  if (rows.length === 0) return res.status(404).json({ error: 'Order not found' })
+  res.json(rows[0])
+}
+
 export async function createOrder(req, res) {
   const { items, deliveryId, contact, address } = req.body ?? {}
 
@@ -74,6 +86,12 @@ export async function createOrder(req, res) {
   if (!address.firstName || !address.lastName || !address.street || !address.city ||
       !address.postalCode || !address.province) {
     return res.status(400).json({ error: 'Incomplete address' })
+  }
+  const missingPayfastConfig = getMissingPayfastConfiguration()
+  if (missingPayfastConfig.length > 0) {
+    return res.status(503).json({
+      error: `PayFast checkout is not configured. Set ${missingPayfastConfig.join(', ')} in server/.env.`
+    })
   }
 
   for (const item of items) {
@@ -126,12 +144,13 @@ export async function createOrder(req, res) {
 
     const orderResult = await client.query(`
       INSERT INTO orders (
-        order_reference, email, phone, first_name, last_name, street, city, postal_code,
-        province, delivery_option_id, delivery_fee, subtotal, total
+        order_reference, payfast_reference, email, phone, first_name, last_name, street,
+        city, postal_code, province, delivery_option_id, delivery_fee, subtotal, total
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
       RETURNING id
     `, [
+      orderReference,
       orderReference,
       contact.email,
       contact.phone,
@@ -155,13 +174,30 @@ export async function createOrder(req, res) {
       `, [orderDatabaseId, item.productId, item.quantity, item.price])
     }
 
+    const payment = initializeTransaction({
+      email: contact.email,
+      amount: total,
+      reference: orderReference,
+      firstName: address.firstName,
+      lastName: address.lastName,
+      itemName: `Glad Skincare order ${orderReference}`,
+      returnUrl: new URL(
+        `/order-confirmation/${encodeURIComponent(orderReference)}`,
+        process.env.PAYFAST_RETURN_URL || process.env.CLIENT_URL || 'http://localhost:5173'
+      ).toString(),
+      cancelUrl: process.env.PAYFAST_CANCEL_URL ||
+        new URL('/checkout?payment=cancelled', process.env.CLIENT_URL || 'http://localhost:5173').toString(),
+      notifyUrl: process.env.PAYFAST_NOTIFY_URL
+    })
+
     await client.query('COMMIT')
     transactionStarted = false
 
     res.status(201).json({
       message: 'Order created successfully',
       orderId: orderReference,
-      total
+      total,
+      payment
     })
   } catch (error) {
     if (transactionStarted) await client.query('ROLLBACK')

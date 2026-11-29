@@ -30,8 +30,14 @@ export async function getDeliveryOptions(signal) {
 
 export async function createOrder(order) {
   const result = await request('/orders', { method: 'POST', body: order })
-  if (!result || typeof result.orderId !== 'string' || typeof result.total !== 'number') {
+  if (!result || typeof result.orderId !== 'string' || typeof result.total !== 'number' ||
+      typeof result.payment?.action !== 'string' || !result.payment.fields ||
+      typeof result.payment.fields !== 'object') {
     throw new Error('The orders API returned an invalid response.')
   }
   return result
+}
+
+export async function getOrderStatus(reference, signal) {
+  return request(`/orders/${encodeURIComponent(reference)}/status`, { signal })
 }

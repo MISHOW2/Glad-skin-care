@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
 import { createOrder } from '../api'
 import ApiStatus from '../components/ApiStatus'
 import DeliveryOptions from '../components/checkout/DeliveryOptions'
@@ -20,15 +20,14 @@ function Field({ label, name, wide, ...props }) {
 }
 
 export default function Checkout() {
-  const { lines, subtotal, clearCart } = useCart()
+  const { lines, subtotal } = useCart()
   const {
     productsLoading, productsError, retryProducts,
     deliveryOptions, deliveryLoading, deliveryError, retryDelivery
   } = useApiData()
-  const navigate = useNavigate()
+  const location = useLocation()
   const [deliveryId, setDeliveryId] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [orderPlaced, setOrderPlaced] = useState(false)
   const [submitError, setSubmitError] = useState('')
 
   const loading = productsLoading || deliveryLoading
@@ -46,7 +45,7 @@ export default function Checkout() {
     )
   }
 
-  if (lines.length === 0 && !orderPlaced) return <Navigate to="/cart" replace />
+  if (lines.length === 0) return <Navigate to="/cart" replace />
 
   const delivery = deliveryOptions.find((option) => option.id === deliveryId)
   const total = subtotal + (delivery?.price ?? 0)
@@ -79,14 +78,23 @@ export default function Checkout() {
         }
       })
 
-      setOrderPlaced(true)
-      clearCart()
-      navigate(`/order-confirmation/${encodeURIComponent(result.orderId)}`, {
-        state: { total: result.total }
-      })
+      const paymentForm = document.createElement('form')
+      paymentForm.method = 'POST'
+      paymentForm.action = result.payment.action
+      paymentForm.acceptCharset = 'UTF-8'
+
+      for (const [name, value] of Object.entries(result.payment.fields)) {
+        const input = document.createElement('input')
+        input.type = 'hidden'
+        input.name = name
+        input.value = String(value)
+        paymentForm.appendChild(input)
+      }
+
+      document.body.appendChild(paymentForm)
+      paymentForm.submit()
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your order.')
-    } finally {
       setSubmitting(false)
     }
   }
@@ -95,6 +103,9 @@ export default function Checkout() {
     <div className="container">
       <Link to="/cart" className="back">← Back to cart</Link>
       <h1>Checkout</h1>
+      {new URLSearchParams(location.search).get('payment') === 'cancelled' && (
+        <p role="status">Payment was cancelled. Your cart is unchanged; you can try again when ready.</p>
+      )}
       <form className="split" onSubmit={handleSubmit}>
         <div>
           <fieldset className="panel">
@@ -143,9 +154,9 @@ export default function Checkout() {
           </div>
           <div className="row total"><span>Total</span><span>{formatPrice(total)}</span></div>
           <button type="submit" className="btn pill" disabled={!delivery || submitting}>
-            {submitting ? 'Submitting order…' : 'Place order'}
+            {submitting ? 'Processing…' : 'Pay'}
           </button>
-          <small>No payment is taken during this step.</small>
+          <small>You’ll be redirected to PayFast’s secure sandbox checkout.</small>
           {submitError && <p role="alert">{submitError}</p>}
         </aside>
       </form>

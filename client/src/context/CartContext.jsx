@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import { useApiData } from './ApiDataContext'
 
 const CartContext = createContext(null)
@@ -41,7 +41,7 @@ export function CartProvider({ children }) {
   const setQuantity = (id, quantity) =>
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, quantity: clamp(quantity) } : i)))
   const removeItem = (id) => setItems((prev) => prev.filter((i) => i.id !== id))
-  const clearCart = () => setItems([])
+  const clearCart = useCallback(() => setItems([]), [])
 
   const lines = items.flatMap((item) => {
     const product = products.find((candidate) => candidate.id === item.id)
