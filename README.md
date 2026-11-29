@@ -1,39 +1,43 @@
 # Glad Skincare
 
 ## Run the API
-    cd server
-    npm install
-    npm run dev
 
-Set `DATABASE_URL` in `server/.env` to the PostgreSQL connection string before starting the API. Keep this file private; it is ignored by Git. The API checks the connection on startup and listens on `http://localhost:3000`.
+```powershell
+cd server
+npm install
+npm run dev
+```
 
-Copy `server/.env.example` to `server/.env` and set the database and PayFast values. The PayFast sandbox uses `PAYFAST_MERCHANT_ID` and `PAYFAST_MERCHANT_KEY` in `KEY=value` format (not colon-separated entries); the existing `Merchant_id`, `Merchant_key`, and `Sandbox_url` names are also supported. The sandbox process and validation URLs are prefilled. If a passphrase is configured in PayFast, set `PAYFAST_PASSPHRASE` too. Keep credentials private and never commit or share them.
+Copy `server/.env.example` to `server/.env`. Set `DATABASE_URL`, `CLIENT_URL`, and Paystack **test** credentials (`PAYSTACK_SECRET_KEY` must start with `sk_test_`). Keep `.env` private; it is ignored by Git. Checkout rejects live Paystack keys.
 
-`PAYFAST_NOTIFY_URL` is optional for sandbox checkout. Without it, checkout still redirects to PayFast, but orders remain pending because the app cannot receive payment notifications. To confirm sandbox payments automatically, set it to the public API URL ending in `/api/payments/payfast/itn`; PayFast must be able to reach it. `PAYFAST_RETURN_URL` and `PAYFAST_CANCEL_URL` can be set explicitly; if omitted, the API derives them from `CLIENT_URL`. The browser return is not proof of payment: the order remains pending until a signed, server-validated PayFast ITN arrives.
+The API listens on `http://localhost:3000`. New orders and their items are written in one database transaction. Amounts are calculated server-side and stored as integer cents (ZAR). Paystack verification is performed by the API on the browser return; `POST /api/payments/webhook` accepts only the raw request body signed with `Paystack-Signature`. Configure `PAYSTACK_WEBHOOK_SECRET` from Paystack’s webhook signing secret when enabling webhooks. The deprecated `X-Paystack-Signature` is not accepted.
 
-Set `CLIENT_URL` to the public storefront URL when deploying. Customer confirmation emails use it for product images and the order-tracking link; the Glad Skincare logo is served from Cloudinary.
+The checkout return page needs no public tunnel because the customer’s browser returns to `CLIENT_URL`. Paystack webhooks do require a publicly reachable HTTPS API URL. Orders remain pending until verification or a valid webhook confirms payment.
 
-The database must have the `products`, `delivery_options`, `orders`, and `order_items` tables. Product and delivery rows marked `active` are served by the API. Products use the `image_url` column; descriptions and ingredient lists remain in `client/src/data/productPresentation.js`.
+For an existing database, apply these migrations in order:
 
-Before deploying an existing database, apply `server/migrations/002-order-reference.sql` and `server/migrations/003-payfast-payment.sql` in order. These add unique `GZA` and PayFast references, backfill existing orders, and add the nullable `paid_at` timestamp. New references start with seven random digits and grow by a digit when that range is full.
+1. `server/migrations/002-order-reference.sql`
+2. `server/migrations/003-payfast-payment.sql` (retained for databases that previously used PayFast)
+3. `server/migrations/004-paystack-orders-and-emails.sql`
 
-To send payment confirmation emails, configure the SMTP settings and `OWNER_EMAIL` in `server/.env`. Customer and owner emails are sent after the first verified successful payment; email delivery failures are logged and do not change the paid order status.
+The additive Paystack migration preserves existing orders and payment-history columns. `server/schema.sql` describes the complete schema for a new database.
 
-For Gmail SMTP, use a Google App Password (with 2-Step Verification enabled) as `SMTP_PASSWORD`. Set `MAIL_FROM` to the authenticated Gmail address or a verified Gmail send-as alias. Run `npm run smtp:verify` from `server` to check the connection and authentication without sending an email.
+PEP delivery options require a collection-store field at checkout. A suburb is required for every order. No estimated arrival dates are shown in order emails until delivery timing is confirmed. No admin routes, customer accounts, or tracking page are included.
+
+Order email templates cover payment confirmation, payment failure, owner paid-order notices, shipped, and delivered notifications. Emails are recorded in `email_notifications`. Delivery is intentionally paused during testing because an HTTPS email provider has not been selected. When production is approved, choose a provider and configure the existing sender (`MAIL_FROM`), reply-to (`EMAIL_REPLY_TO`, optional; defaults to `MAIL_FROM`), and owner recipient (`OWNER_EMAIL`) values in `server/.env`. SMTP is not used.
 
 ## Run the front end
-    cd client
-    npm install
-    npm run dev
+
+```powershell
+cd client
+npm install
+npm run dev
+```
 
 The client uses `http://localhost:3000/api` by default. Set `VITE_API_URL` to the API base URL (including `/api`) when deploying.
 
-## Placeholders to confirm with the customer
-- Product prices, sizes, images, and delivery options: PostgreSQL
-- Product descriptions and ingredient lists: `client/src/data/productPresentation.js`
-- Free delivery rule and discount codes (not built yet)
-- About and Contact text, social links
-- Real product photos (current images are cropped from the mockups)
+## Project data
 
-## Not built yet
-Live PayFast account configuration.
+- Products and delivery options are read from PostgreSQL.
+- Product descriptions and ingredient lists are in `client/src/data/productPresentation.js`.
+- About and Contact copy and social links remain to be confirmed.

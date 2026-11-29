@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
-import { getOrderStatus } from '../api'
+import { Link, useLocation, useParams } from 'react-router-dom'
+import { verifyPayment } from '../api'
 import { useCart } from '../context/CartContext'
-import { formatPrice } from '../utils'
 import './OrderConfirmation.css'
 
 const paidStatuses = ['paid', 'packing', 'shipped', 'delivered']
@@ -29,21 +28,52 @@ function PaymentStatusIcon({ status }) {
 
 export default function OrderConfirmation() {
   const { orderId } = useParams()
+  const location = useLocation()
+  const reference = new URLSearchParams(location.search).get('reference')
   const { clearCart } = useCart()
-  const [order, setOrder] = useState({ status: 'loading', total: null, error: '' })
+  const [order, setOrder] = useState({
+    status: 'loading',
+    orderNumber: orderId,
+    error: '',
+    retryToken: ''
+  })
 
   useEffect(() => {
     const controller = new AbortController()
     let active = true
     let timer
+    let retryToken = ''
+    try {
+      retryToken = window.sessionStorage.getItem(`payment-retry:${orderId}`) || ''
+    } catch (error) {
+      console.warn('Could not read the payment retry token from session storage.', error)
+    }
 
     async function refreshStatus() {
+      if (!reference) {
+        setOrder((current) => ({
+          ...current,
+          status: 'error',
+          error: 'Payment reference is missing. Please contact us to check your order.'
+        }))
+        return
+      }
       try {
-        const result = await getOrderStatus(orderId, controller.signal)
+        const result = await verifyPayment(reference, controller.signal)
         if (!active) return
-        setOrder({ status: result.status, total: result.total, error: '' })
+        setOrder({
+          status: result.status,
+          orderNumber: result.orderNumber,
+          error: '',
+          retryToken
+        })
         if (paidStatuses.includes(result.status)) {
           clearCart()
+          try {
+            window.sessionStorage.removeItem(`payment-retry:${orderId}`)
+          } catch (error) {
+            console.warn('Could not remove the payment retry token from session storage.', error)
+          }
         } else if (result.status === 'pending') {
           timer = setTimeout(refreshStatus, 3000)
         }
@@ -51,6 +81,7 @@ export default function OrderConfirmation() {
         if (active && error.name !== 'AbortError') {
           setOrder((current) => ({
             ...current,
+            status: 'error',
             error: error instanceof Error ? error.message : 'Could not check payment status.'
           }))
         }
@@ -63,7 +94,7 @@ export default function OrderConfirmation() {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [orderId, clearCart])
+  }, [orderId, reference, clearCart])
 
   const isPaid = paidStatuses.includes(order.status)
   const isFailed = completedStatuses.includes(order.status)
@@ -71,16 +102,22 @@ export default function OrderConfirmation() {
     ? 'Payment confirmed'
     : isFailed
       ? 'Payment not completed'
+      : order.status === 'error' || order.error
+        ? 'Payment status unavailable'
       : order.status === 'loading'
         ? 'Checking payment status'
         : 'Payment confirmation pending'
   const statusMessage = isPaid
     ? 'Your order is being prepared. Thank you for shopping with Glad Skincare.'
     : isFailed
-      ? 'Your order remains unpaid. You can return to checkout and try again.'
+    ? order.retryToken
+      ? 'Your order remains unpaid. You can securely try the payment again below.'
+      : 'Your order remains unpaid. Contact us if you need help completing payment.'
+    : order.status === 'error'
+      ? order.error
       : order.status === 'loading'
-        ? 'We’re checking your order with PayFast.'
-        : 'Waiting for PayFast to confirm your payment.'
+      ? 'We’re checking your payment with Paystack.'
+      : 'Waiting for Paystack to confirm your payment.'
 
   return (
     <section className="order-confirmation-page" aria-labelledby="order-confirmation-title">
@@ -102,17 +139,16 @@ export default function OrderConfirmation() {
 
         <div className="order-details">
           <div>
-            <span>Order reference</span>
-            <strong>{orderId}</strong>
+            <span>Order number</span>
+            <strong>{order.orderNumber}</strong>
           </div>
-          {Number.isInteger(order.total) && (
-            <div>
-              <span>Order total</span>
-              <strong>{formatPrice(order.total)}</strong>
-            </div>
-          )}
         </div>
 
+        {isFailed && order.retryToken && (
+          <Link to={`/retry-payment/${order.retryToken}`} className="btn continue-shopping">
+            Try payment again
+          </Link>
+        )}
         <Link to="/" className="btn continue-shopping">
           Continue shopping
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13m-5-5 5 5-5 5" /></svg>

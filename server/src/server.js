@@ -4,11 +4,11 @@ import { pool } from './db.js'
 import productsRoutes from './routes/productsRoutes.js'
 import deliveryRoutes from './routes/deliveryRoutes.js'
 import ordersRoutes from './routes/ordersRoutes.js'
-import payfastRoutes from './routes/payfastRoutes.js'
+import paymentsRoutes from './routes/paymentsRoutes.js'
 
 const app = express()
 app.use(cors())
-app.use('/api/payments/payfast', payfastRoutes)
+app.use('/api/payments', paymentsRoutes)
 app.use(express.json())
 
 app.use('/api/products', productsRoutes)

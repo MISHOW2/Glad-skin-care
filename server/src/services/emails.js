@@ -1,47 +1,25 @@
-import nodemailer from 'nodemailer'
+import { pool } from '../db.js'
 
 const logoUrl = 'https://res.cloudinary.com/dijnv3tln/image/upload/v1795949540/logo.jpg'
 
-function getEmailConfig() {
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, OWNER_EMAIL } = process.env
-  const port = Number(SMTP_PORT)
-  if (!SMTP_HOST || !Number.isInteger(port) || port < 1 ||
-      !SMTP_USER || !SMTP_PASSWORD || !MAIL_FROM || !OWNER_EMAIL) {
-    throw new Error('SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, MAIL_FROM, and OWNER_EMAIL are required.')
+function getEmailConfig({ requireOwner = false } = {}) {
+  const { MAIL_FROM, EMAIL_REPLY_TO, OWNER_EMAIL } = process.env
+  if (!MAIL_FROM) {
+    throw new Error('MAIL_FROM is required in server/.env.')
   }
-
-  return { host: SMTP_HOST, port, user: SMTP_USER, password: SMTP_PASSWORD, from: MAIL_FROM, owner: OWNER_EMAIL }
-}
-
-function createTransporter(config) {
-  return nodemailer.createTransport({
-    host: config.host,
-    port: config.port,
-    secure: config.port === 465,
-    auth: { user: config.user, pass: config.password },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000
-  })
-}
-
-export async function verifySmtpConnection() {
-  const transporter = createTransporter(getEmailConfig())
-  try {
-    await transporter.verify()
-  } finally {
-    transporter.close()
+  if (requireOwner && !OWNER_EMAIL) {
+    throw new Error('OWNER_EMAIL is required in server/.env.')
+  }
+  return {
+    from: MAIL_FROM,
+    replyTo: EMAIL_REPLY_TO || MAIL_FROM,
+    owner: OWNER_EMAIL
   }
 }
 
 function formatPrice(cents) {
+  if (!Number.isSafeInteger(cents)) throw new Error('Email amount must be integer cents.')
   return `R${(cents / 100).toFixed(2)}`
-}
-
-function formatItems(items) {
-  return items.map((item) =>
-    `${item.name} x ${item.quantity} — ${formatPrice(item.price * item.quantity)}`
-  ).join('\n')
 }
 
 function escapeHtml(value) {
@@ -54,159 +32,385 @@ function escapeHtml(value) {
   })[character])
 }
 
-function getPublicUrl(path, clientUrl) {
-  if (!path) return ''
-
-  const url = new URL(path, clientUrl)
-  if (!['http:', 'https:'].includes(url.protocol)) {
-    throw new Error('Email image and tracking URLs must use HTTP or HTTPS.')
+function httpsUrl(value) {
+  if (!value) return ''
+  try {
+    const url = new URL(value)
+    return url.protocol === 'https:' ? url.toString() : ''
+  } catch {
+    return ''
   }
-  return url.toString()
 }
 
-export function buildCustomerEmail(order, clientUrl) {
-  const siteUrl = new URL(clientUrl)
-  const trackingUrl = getPublicUrl(
-    `/order-confirmation/${encodeURIComponent(order.orderReference)}`,
-    siteUrl
-  )
-  const rows = order.items.map((item) => {
-    const imageUrl = getPublicUrl(item.image, siteUrl)
-    return `
-      <tr>
-        <td style="padding:11px 0;border-top:1px solid #eadfd4;width:64px;vertical-align:middle;">
-          ${imageUrl ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(item.name)}" width="50" height="50" style="display:block;width:50px;height:50px;object-fit:cover;border-radius:4px;">` : ''}
-        </td>
-        <td style="padding:11px 8px;border-top:1px solid #eadfd4;vertical-align:middle;color:#302720;font-size:13px;line-height:1.5;">
-          <strong>${escapeHtml(item.name)}</strong><br>
-          <span style="color:#88796e;">${escapeHtml(item.size)}${item.size ? ' · ' : ''}Qty ${escapeHtml(item.quantity)}</span>
-        </td>
-        <td align="right" style="padding:11px 0;border-top:1px solid #eadfd4;vertical-align:middle;white-space:nowrap;color:#302720;font-size:13px;">
-          ${formatPrice(item.price * item.quantity)}
-        </td>
-      </tr>`
-  }).join('')
-  const addressLines = [
+function getAddressLines(order) {
+  if (order.deliveryName?.trim().toLowerCase() === 'pep' && order.storeLocation) {
+    return [`PEP collection point: ${order.storeLocation}`]
+  }
+  return [
     `${order.firstName} ${order.lastName}`,
     order.street,
+    order.suburb,
     order.city,
     [order.province, order.postalCode].filter(Boolean).join(', ')
   ].filter(Boolean)
-  const deliveryEstimate = order.deliveryEstimate
-    ? `<div style="padding-top:12px;"><div style="font-size:10px;letter-spacing:3px;color:#d58d2a;">ESTIMATED ARRIVAL</div><div style="padding-top:5px;font-size:13px;color:#302720;">${escapeHtml(order.deliveryEstimate)}</div></div>`
+}
+
+function buildItemsHtml(items = []) {
+  return items.map((item) => {
+    const image = httpsUrl(item.image)
+    const imageCell = image
+      ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(item.name)}" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:cover;border-radius:4px;">`
+      : ''
+    return `<tr>
+      <td style="padding:12px 8px 12px 0;border-top:1px solid #eadfd4;width:64px;vertical-align:middle;">${imageCell}</td>
+      <td style="padding:12px 8px;border-top:1px solid #eadfd4;vertical-align:middle;color:#302720;font-size:14px;line-height:1.5;">
+        <strong>${escapeHtml(item.name)}</strong><br>
+        <span style="color:#76695f;">${escapeHtml(item.size || '')}${item.size ? ' · ' : ''}Qty ${escapeHtml(item.quantity)}</span>
+      </td>
+      <td align="right" style="padding:12px 0;border-top:1px solid #eadfd4;vertical-align:middle;white-space:nowrap;color:#302720;font-size:14px;">
+        ${formatPrice(item.price * item.quantity)}
+      </td>
+    </tr>`
+  }).join('')
+}
+
+function buildItemsText(items = []) {
+  return items.map((item) =>
+    `${item.name}${item.size ? ` (${item.size})` : ''} x ${item.quantity} — ${formatPrice(item.price * item.quantity)}`
+  ).join('\n')
+}
+
+function buildEmail(order, {
+  subject,
+  heading,
+  message,
+  buttonLabel,
+  buttonUrl,
+  detailHeading,
+  details = [],
+  includeContact = false
+}) {
+  const baseUrl = process.env.CLIENT_URL || 'http://localhost:5173'
+  const buttonTarget = buttonUrl ? new URL(buttonUrl, baseUrl) : null
+  if (buttonTarget && !['http:', 'https:'].includes(buttonTarget.protocol)) {
+    throw new Error('Email action links must use HTTP or HTTPS.')
+  }
+  const safeButtonUrl = buttonTarget?.toString() || ''
+  const addressLines = getAddressLines(order)
+  const itemRows = buildItemsHtml(order.items)
+  const addressTitle = order.deliveryName?.trim().toLowerCase() === 'pep'
+    ? 'COLLECTION POINT'
+    : 'DELIVERING TO'
+  const detailsHtml = details.length
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:16px;border:1px solid #eadfd4;border-radius:6px;">
+        <tr><td style="padding:14px 16px 5px;color:#8a7767;font-size:10px;letter-spacing:2px;">${escapeHtml(detailHeading)}</td></tr>
+        ${details.map(({ label, value, url }) => `<tr>
+          <td style="padding:5px 16px 12px;color:#302720;font-size:14px;line-height:1.5;">
+            <strong>${escapeHtml(label)}</strong><br>
+            ${url
+              ? `<a href="${escapeHtml(httpsUrl(url))}" style="color:#b8431e;">${escapeHtml(value)}</a>`
+              : escapeHtml(value)}
+          </td>
+        </tr>`).join('')}
+      </table>`
+    : ''
+  const buttonHtml = safeButtonUrl && buttonLabel
+    ? `<tr><td align="center" style="padding:24px 20px 8px;">
+        <a href="${escapeHtml(safeButtonUrl)}" style="display:inline-block;padding:14px 32px;border-radius:5px;background:#b8431e;color:#fff;text-decoration:none;font-size:15px;font-weight:bold;">${escapeHtml(buttonLabel)}</a>
+      </td></tr>`
+    : ''
+  const contactHtml = includeContact
+    ? `<tr><td style="padding:18px 24px;color:#76695f;font-size:13px;line-height:1.6;border-top:1px solid #eadfd4;">Customer: ${escapeHtml(order.firstName)} ${escapeHtml(order.lastName)}<br>Email: ${escapeHtml(order.email)}<br>Phone: ${escapeHtml(order.phone)}</td></tr>`
     : ''
 
   const html = `<!doctype html>
 <html lang="en">
-  <head><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><title>Order ${escapeHtml(order.orderReference)} confirmed</title></head>
-  <body style="margin:0;padding:0;background:#f5ede4;font-family:Arial,Helvetica,sans-serif;color:#302720;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f5ede4;">
-      <tr><td align="center" style="padding:28px 12px;">
-        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:560px;background:#fff;">
-          <tr><td align="center" style="padding:22px 20px 18px;">
-            <img src="${escapeHtml(logoUrl)}" alt="Glad Skincare" width="110" style="display:block;width:110px;max-width:100%;height:auto;">
+  <head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
+    <title>${escapeHtml(subject)}</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f7f2ec;font-family:Arial,Helvetica,sans-serif;color:#302720;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f7f2ec;">
+      <tr><td align="center" style="padding:24px 12px;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:680px;background:#fff;">
+          <tr><td align="center" style="padding:24px 20px 18px;">
+            <img src="${logoUrl}" alt="Glad Skincare" width="150" style="display:block;width:150px;max-width:100%;height:auto;">
           </td></tr>
-          <tr><td style="height:4px;background:#d9962e;font-size:0;line-height:0;">&nbsp;</td></tr>
-          <tr><td align="center" style="padding:26px 28px 0;">
-            <h1 style="margin:0;color:#302720;font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:normal;line-height:1.2;">Thank you, ${escapeHtml(order.firstName)}!</h1>
-            <p style="margin:12px 0 20px;color:#88796e;font-size:13px;line-height:1.6;">Your order has been received and is being lovingly packed. We’ll let you know as soon as it ships.</p>
-            <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="border:1px solid #d9962e;border-radius:5px;">
-              <tr><td align="center" style="padding:11px 26px;">
-                <div style="font-size:10px;letter-spacing:3px;color:#88796e;">ORDER NUMBER</div>
-                <div style="padding-top:4px;color:#b64720;font-family:Georgia,'Times New Roman',serif;font-size:20px;">${escapeHtml(order.orderReference)}</div>
-              </td></tr>
-            </table>
+          <tr><td style="height:3px;background:#d9962e;font-size:0;line-height:0;">&nbsp;</td></tr>
+          <tr><td style="padding:26px 28px 8px;">
+            <p style="margin:0 0 8px;color:#76695f;font-size:14px;">Order number ${escapeHtml(order.orderNumber)}</p>
+            <h1 style="margin:0 0 14px;color:#302720;font-family:Georgia,'Times New Roman',serif;font-size:30px;font-weight:normal;line-height:1.2;">${escapeHtml(heading)}</h1>
+            <p style="margin:0;color:#302720;font-size:15px;line-height:1.65;">${escapeHtml(message)}</p>
           </td></tr>
-          <tr><td style="padding:28px 28px 0;">
-            <div style="padding-bottom:10px;font-size:10px;letter-spacing:3px;color:#302720;">ORDER SLIP</div>
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">${rows}</table>
-            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border-top:1px solid #eadfd4;">
-              <tr><td style="padding:10px 0 4px;font-size:12px;color:#554b43;">Subtotal</td><td align="right" style="padding:10px 0 4px;font-size:12px;color:#554b43;">${formatPrice(order.subtotal)}</td></tr>
-              <tr><td style="padding:3px 0 8px;font-size:12px;color:#554b43;">Delivery (${escapeHtml(order.deliveryName || 'Standard')})</td><td align="right" style="padding:3px 0 8px;font-size:12px;color:#554b43;">${order.deliveryFee ? formatPrice(order.deliveryFee) : 'Free'}</td></tr>
-              <tr><td style="padding:10px 0;border-top:1px solid #eadfd4;font-family:Georgia,'Times New Roman',serif;font-size:21px;">Total paid</td><td align="right" style="padding:10px 0;border-top:1px solid #eadfd4;font-family:Georgia,'Times New Roman',serif;font-size:21px;">${formatPrice(order.total)}</td></tr>
-            </table>
-          </td></tr>
-          <tr><td style="padding:22px 28px;background:#f5ede4;">
+          ${detailsHtml ? `<tr><td style="padding:0 28px;">${detailsHtml}</td></tr>` : ''}
+          ${buttonHtml}
+          <tr><td style="padding:22px 28px 0;">
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
-              <tr>
-                <td width="55%" valign="top" style="padding-right:12px;">
-                  <div style="font-size:10px;letter-spacing:3px;color:#d58d2a;">DELIVERING TO</div>
-                  <div style="padding-top:7px;font-size:12px;line-height:1.6;color:#302720;">${addressLines.map(escapeHtml).join('<br>')}</div>
-                </td>
-                <td width="45%" valign="top">
-                  <div style="font-size:10px;letter-spacing:3px;color:#d58d2a;">PAYMENT</div>
-                  <div style="padding-top:7px;font-size:12px;color:#302720;">PayFast</div>
-                  ${deliveryEstimate}
-                </td>
-              </tr>
+              <tr><td colspan="3" style="padding:0 0 10px;color:#8a7767;font-size:10px;letter-spacing:2px;">ORDER ITEMS</td></tr>
+              ${itemRows}
+            </table>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin-top:8px;border-top:1px solid #eadfd4;">
+              <tr><td style="padding:10px 0 4px;color:#554b43;font-size:14px;">Subtotal</td><td align="right" style="padding:10px 0 4px;color:#554b43;font-size:14px;">${formatPrice(order.subtotal)}</td></tr>
+              <tr><td style="padding:4px 0 10px;color:#554b43;font-size:14px;">Delivery (${escapeHtml(order.deliveryName || 'Standard')})</td><td align="right" style="padding:4px 0 10px;color:#554b43;font-size:14px;">${order.deliveryFee ? formatPrice(order.deliveryFee) : 'Free'}</td></tr>
+              <tr><td style="padding:12px 0;border-top:1px solid #eadfd4;font-family:Georgia,'Times New Roman',serif;font-size:20px;">Total</td><td align="right" style="padding:12px 0;border-top:1px solid #eadfd4;font-family:Georgia,'Times New Roman',serif;font-size:20px;">${formatPrice(order.total)}</td></tr>
             </table>
           </td></tr>
-          <tr><td align="center" style="padding:26px 20px 20px;">
-            <a href="${escapeHtml(trackingUrl)}" style="display:inline-block;padding:13px 28px;border-radius:24px;background:#b8431e;color:#fff;text-decoration:none;font-size:13px;">Track my order</a>
-            <p style="margin:20px 0 0;color:#88796e;font-size:11px;line-height:1.6;">Questions? Reply to this email.</p>
+          <tr><td style="padding:20px 28px;background:#fbf8f4;">
+            <p style="margin:0 0 8px;color:#8a7767;font-size:10px;letter-spacing:2px;">${addressTitle}</p>
+            <p style="margin:0;color:#302720;font-size:14px;line-height:1.7;">${addressLines.map(escapeHtml).join('<br>')}</p>
+          </td></tr>
+          ${contactHtml}
+          <tr><td style="padding:20px 28px;border-top:1px solid #eadfd4;color:#76695f;font-size:12px;line-height:1.6;">
+            Questions? Reply to this email and we’ll be happy to help.
           </td></tr>
         </table>
-        <p style="margin:20px 0 5px;color:#302720;font-family:Georgia,'Times New Roman',serif;font-size:16px;font-style:italic;">Healthy Skin. Confident You.</p>
-        <p style="margin:0;color:#88796e;font-size:11px;">© ${new Date().getFullYear()} Glad Skincare</p>
+        <p style="margin:18px 0 4px;color:#302720;font-family:Georgia,'Times New Roman',serif;font-size:16px;font-style:italic;">Healthy Skin. Confident You.</p>
+        <p style="margin:0;color:#76695f;font-size:11px;">© ${new Date().getFullYear()} Glad Skincare</p>
       </td></tr>
     </table>
   </body>
 </html>`
+
+  const textDetails = details.map(({ label, value, url }) =>
+    `${label}: ${value}${url ? ` (${httpsUrl(url)})` : ''}`
+  )
+  const textContact = includeContact
+    ? [
+      '',
+      'CUSTOMER',
+      `${order.firstName} ${order.lastName}`,
+      `Email: ${order.email}`,
+      `Phone: ${order.phone}`
+    ]
+    : []
   const text = [
-    `Thank you, ${order.firstName}!`,
-    `Your order ${order.orderReference} has been received and is being packed.`,
+    `Order number ${order.orderNumber}`,
     '',
-    'ORDER SLIP',
-    formatItems(order.items),
+    heading,
+    message,
+    ...(textDetails.length ? ['', ...textDetails] : []),
+    '',
+    'ORDER ITEMS',
+    buildItemsText(order.items),
     '',
     `Subtotal: ${formatPrice(order.subtotal)}`,
     `Delivery (${order.deliveryName || 'Standard'}): ${order.deliveryFee ? formatPrice(order.deliveryFee) : 'Free'}`,
-    `Total paid: ${formatPrice(order.total)}`,
+    `Total: ${formatPrice(order.total)}`,
     '',
-    'DELIVERING TO',
+    addressTitle,
     ...addressLines,
+    ...(safeButtonUrl ? ['', `${buttonLabel}: ${safeButtonUrl}`] : []),
+    ...textContact,
     '',
-    `Payment: PayFast${order.deliveryEstimate ? `\nEstimated arrival: ${order.deliveryEstimate}` : ''}`,
-    `Track your order: ${trackingUrl}`
+    'Questions? Reply to this email and we’ll be happy to help.'
   ].join('\n')
 
-  return { html, text }
+  return { subject, html, text }
 }
 
-export async function sendOrderPaidEmails(order) {
-  const config = getEmailConfig()
-  const customerEmail = buildCustomerEmail(order, process.env.CLIENT_URL || 'http://localhost:5173')
-  const transporter = createTransporter(config)
+export function buildPaymentConfirmationEmail(order) {
+  return buildEmail(order, {
+    subject: `Thanks for your order — ${order.orderNumber}`,
+    heading: `Thanks for your order, ${order.firstName}`,
+    message: `Your payment is confirmed. We’ll email you again when order ${order.orderNumber} ships.`
+  })
+}
 
-  const items = formatItems(order.items)
-  const summary = [
-    `Order reference: ${order.orderReference}`,
-    `Customer: ${order.firstName} ${order.lastName}`,
-    `Email: ${order.email}`,
-    `Phone: ${order.phone}`,
-    `Items:`,
-    items,
-    `Total paid: ${formatPrice(order.total)}`
-  ].join('\n')
-  const results = await Promise.allSettled([
-    transporter.sendMail({
+export function buildPaymentFailedEmail(order, retryUrl) {
+  return buildEmail(order, {
+    subject: `Your payment didn't go through — ${order.orderNumber}`,
+    heading: 'We could not complete your payment',
+    message: `Paystack reported that the payment for order ${order.orderNumber} did not go through. You can try again using the secure link below.`,
+    buttonLabel: 'Try payment again',
+    buttonUrl: retryUrl,
+    detailHeading: 'PAYMENT ATTEMPT',
+    details: [{ label: 'Payment provider', value: 'Paystack' }]
+  })
+}
+
+export function buildOwnerPaidEmail(order) {
+  return buildEmail(order, {
+    subject: `New paid order ${order.orderNumber}`,
+    heading: 'A new order has been paid',
+    message: `Order ${order.orderNumber} is paid and ready to be prepared.`,
+    includeContact: true
+  })
+}
+
+export function buildDuplicatePaymentOwnerEmail(order, payment) {
+  return buildEmail(order, {
+    subject: `Manual refund review — ${order.orderNumber}`,
+    heading: 'Additional successful payment',
+    message: `A second successful payment was received for order ${order.orderNumber}. Please review this transaction for a manual refund.`,
+    detailHeading: 'PAYMENT TO REVIEW',
+    details: [
+      { label: 'Paystack reference', value: payment.reference },
+      { label: 'Payment amount', value: formatPrice(payment.amount) }
+    ],
+    includeContact: true
+  })
+}
+
+export function buildShippedEmail(order) {
+  const trackingUrl = httpsUrl(order.trackingUrl)
+  const details = [
+    ...(order.courier ? [{ label: 'Courier', value: order.courier }] : []),
+    ...(order.trackingNumber ? [{ label: 'Tracking number', value: order.trackingNumber }] : [])
+  ]
+  if (trackingUrl) details.push({ label: 'Track your parcel', value: trackingUrl, url: trackingUrl })
+  return buildEmail(order, {
+    subject: `Your order is on its way — ${order.orderNumber}`,
+    heading: 'Your order is on its way',
+    message: `The courier has your order ${order.orderNumber}.`,
+    buttonLabel: trackingUrl ? 'Track your parcel' : undefined,
+    buttonUrl: trackingUrl,
+    detailHeading: 'DELIVERY DETAILS',
+    details
+  })
+}
+
+export function buildDeliveredEmail(order) {
+  return buildEmail(order, {
+    subject: `Your order has been delivered — ${order.orderNumber}`,
+    heading: 'Your order has been delivered',
+    message: 'We hope your Glad Skincare products serve you well.'
+  })
+}
+
+export async function sendEmail(message) {
+  throw new Error(
+    'Email delivery is paused during testing. Choose an HTTPS email provider before production.'
+  )
+}
+
+async function deliverOnce({ order, paymentId = null, type, recipient, message }) {
+  const client = await pool.connect()
+  let notificationId
+  try {
+    const inserted = await client.query(`
+      INSERT INTO email_notifications (order_id, payment_id, email_type, recipient)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT DO NOTHING
+      RETURNING id
+    `, [order.orderId, paymentId, type, recipient])
+    notificationId = inserted.rows[0]?.id
+
+    if (!notificationId) {
+      const { rows } = await client.query(`
+        SELECT id, status
+        FROM email_notifications
+        WHERE order_id = $1
+          AND email_type = $2
+          AND recipient = $3
+          AND COALESCE(payment_id, 0) = COALESCE($4, 0)
+      `, [order.orderId, type, recipient, paymentId])
+      if (rows[0]?.status === 'sent' || rows[0]?.status === 'sending') return
+      notificationId = rows[0]?.id
+    }
+
+    if (!notificationId) throw new Error('Could not record email notification.')
+    const claimed = await client.query(`
+      UPDATE email_notifications
+      SET status = 'sending', attempts = attempts + 1, updated_at = now(), last_error = NULL
+      WHERE id = $1 AND status IN ('pending', 'failed')
+      RETURNING id
+    `, [notificationId])
+    if (claimed.rowCount !== 1) return
+  } finally {
+    client.release()
+  }
+
+  try {
+    const config = getEmailConfig()
+    await sendEmail({
+      ...message,
       from: config.from,
-      to: order.email,
-      subject: `Payment confirmed — order ${order.orderReference}`,
-      ...customerEmail
+      replyTo: config.replyTo,
+      to: recipient
+    })
+    await pool.query(`
+      UPDATE email_notifications
+      SET status = 'sent', sent_at = now(), updated_at = now()
+      WHERE id = $1 AND status = 'sending'
+    `, [notificationId])
+  } catch (error) {
+    await pool.query(`
+      UPDATE email_notifications
+      SET status = 'failed', last_error = $2, updated_at = now()
+      WHERE id = $1 AND status = 'sending'
+    `, [notificationId, String(error?.message || error).slice(0, 1000)])
+    console.error(`Email ${type} for order ${order.orderNumber} failed:`, error)
+  }
+}
+
+export async function sendOrderPaidEmails(order, paymentId) {
+  const config = getEmailConfig({ requireOwner: true })
+  await Promise.all([
+    deliverOnce({
+      order,
+      paymentId,
+      type: 'payment_confirmation',
+      recipient: order.email,
+      message: buildPaymentConfirmationEmail(order)
     }),
-    transporter.sendMail({
-      from: config.from,
-      to: config.owner,
-      subject: `Paid order ${order.orderReference}`,
-      text: summary
+    deliverOnce({
+      order,
+      paymentId,
+      type: 'owner_new_order',
+      recipient: config.owner,
+      message: buildOwnerPaidEmail(order)
     })
   ])
-  const failures = results.filter((result) => result.status === 'rejected')
-  if (failures.length > 0) {
-    throw new AggregateError(
-      failures.map((result) => result.reason),
-      `Could not send ${failures.length} order payment email(s).`
-    )
-  }
+}
+
+export async function sendPaymentFailedEmail(order, paymentId, retryToken) {
+  const retryUrl = new URL(
+    `/retry-payment/${encodeURIComponent(retryToken)}`,
+    process.env.CLIENT_URL || 'http://localhost:5173'
+  ).toString()
+  await deliverOnce({
+    order,
+    paymentId,
+    type: 'payment_failed',
+    recipient: order.email,
+    message: buildPaymentFailedEmail(order, retryUrl)
+  })
+}
+
+export async function sendDuplicatePaymentOwnerEmail(order, paymentId) {
+  const config = getEmailConfig({ requireOwner: true })
+  const paymentResult = await pool.query(
+    'SELECT reference, amount FROM payments WHERE id = $1',
+    [paymentId]
+  )
+  const payment = paymentResult.rows[0]
+  if (!payment) throw new Error('Cannot notify owner about a missing payment record.')
+  await deliverOnce({
+    order,
+    paymentId,
+    type: 'owner_duplicate_payment',
+    recipient: config.owner,
+    message: buildDuplicatePaymentOwnerEmail(order, payment)
+  })
+}
+
+export async function sendShippedEmail(order) {
+  const config = getEmailConfig()
+  await deliverOnce({
+    order,
+    type: 'shipped',
+    recipient: order.email,
+    message: buildShippedEmail(order)
+  })
+}
+
+export async function sendDeliveredEmail(order) {
+  const config = getEmailConfig()
+  await deliverOnce({
+    order,
+    type: 'delivered',
+    recipient: order.email,
+    message: buildDeliveredEmail(order)
+  })
 }

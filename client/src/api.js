@@ -30,14 +30,27 @@ export async function getDeliveryOptions(signal) {
 
 export async function createOrder(order) {
   const result = await request('/orders', { method: 'POST', body: order })
-  if (!result || typeof result.orderId !== 'string' || typeof result.total !== 'number' ||
-      typeof result.payment?.action !== 'string' || !result.payment.fields ||
-      typeof result.payment.fields !== 'object') {
+  if (!result || typeof result.orderNumber !== 'string' || typeof result.total !== 'number' ||
+      typeof result.retryToken !== 'string' ||
+      typeof result.payment?.authorizationUrl !== 'string') {
     throw new Error('The orders API returned an invalid response.')
   }
   return result
 }
 
-export async function getOrderStatus(reference, signal) {
-  return request(`/orders/${encodeURIComponent(reference)}/status`, { signal })
+export async function verifyPayment(reference, signal) {
+  const result = await request(`/payments/verify/${encodeURIComponent(reference)}`, { signal })
+  if (!result || typeof result.status !== 'string' || typeof result.orderNumber !== 'string') {
+    throw new Error('The payment API returned an invalid response.')
+  }
+  return result
+}
+
+export async function startPaymentRetry(token) {
+  const result = await request(`/payments/retry/${encodeURIComponent(token)}`, { method: 'POST' })
+  if (!result || typeof result.orderNumber !== 'string' ||
+      typeof result.authorizationUrl !== 'string') {
+    throw new Error('The payment API returned an invalid retry response.')
+  }
+  return result
 }

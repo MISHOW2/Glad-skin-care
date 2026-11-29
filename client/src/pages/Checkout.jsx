@@ -48,6 +48,7 @@ export default function Checkout() {
   if (lines.length === 0) return <Navigate to="/cart" replace />
 
   const delivery = deliveryOptions.find((option) => option.id === deliveryId)
+  const isPepCollection = delivery?.name.trim().toLowerCase() === 'pep'
   const total = subtotal + (delivery?.price ?? 0)
 
   async function handleSubmit(event) {
@@ -74,25 +75,14 @@ export default function Checkout() {
           street: String(formData.get('street')).trim(),
           city: String(formData.get('city')).trim(),
           postalCode: String(formData.get('postalCode')).trim(),
-          province: String(formData.get('province'))
+          province: String(formData.get('province')),
+          suburb: String(formData.get('suburb')).trim(),
+          storeLocation: String(formData.get('storeLocation') || '').trim()
         }
       })
 
-      const paymentForm = document.createElement('form')
-      paymentForm.method = 'POST'
-      paymentForm.action = result.payment.action
-      paymentForm.acceptCharset = 'UTF-8'
-
-      for (const [name, value] of Object.entries(result.payment.fields)) {
-        const input = document.createElement('input')
-        input.type = 'hidden'
-        input.name = name
-        input.value = String(value)
-        paymentForm.appendChild(input)
-      }
-
-      document.body.appendChild(paymentForm)
-      paymentForm.submit()
+      window.sessionStorage.setItem(`payment-retry:${result.orderNumber}`, result.retryToken)
+      window.location.assign(result.payment.authorizationUrl)
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Unable to submit your order.')
       setSubmitting(false)
@@ -121,6 +111,7 @@ export default function Checkout() {
             <h2><span className="num">02</span> Delivery address</h2>
             <div className="fields">
               <Field label="Street address" name="street" autoComplete="street-address" wide />
+              <Field label="Suburb" name="suburb" autoComplete="address-level3" />
               <Field label="City" name="city" autoComplete="address-level2" />
               <Field label="Postal code" name="postalCode" autoComplete="postal-code"
                 inputMode="numeric" pattern="[0-9]{4}" title="4 digits" />
@@ -136,6 +127,10 @@ export default function Checkout() {
             <h2><span className="num">03</span> Delivery method</h2>
             <DeliveryOptions options={deliveryOptions} selected={deliveryId}
               onSelect={(id) => { setDeliveryId(id); setSubmitError('') }} />
+            {isPepCollection && (
+              <Field label="PEP collection store" name="storeLocation" wide
+                autoComplete="off" placeholder="Enter the PEP branch or collection point" />
+            )}
           </fieldset>
         </div>
         <aside className="panel summary">
@@ -156,7 +151,7 @@ export default function Checkout() {
           <button type="submit" className="btn pill" disabled={!delivery || submitting}>
             {submitting ? 'Processing…' : 'Pay'}
           </button>
-          <small>You’ll be redirected to PayFast’s secure sandbox checkout.</small>
+          <small>You’ll be redirected to Paystack’s secure test checkout.</small>
           {submitError && <p role="alert">{submitError}</p>}
         </aside>
       </form>
