@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { attachDatabasePool } from '@vercel/functions'
 import pg from 'pg'
 
 const connectionString = process.env.DATABASE_URL
@@ -22,6 +23,8 @@ export const pool = new pg.Pool({
   connectionTimeoutMillis: 5_000,
   statement_timeout: 15_000
 })
+
+attachDatabasePool(pool)
 
 pool.on('error', (error) => {
   console.error('Unexpected idle database client error:', error)

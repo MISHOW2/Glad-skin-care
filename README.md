@@ -47,10 +47,11 @@ needed because both browser apps call the API through `/api`.
 Configure these API environment variables in Vercel:
 
 - `DATABASE_URL` and `DATABASE_SSL=true` when required by your PostgreSQL provider
-- `CLIENT_URL` and `ADMIN_URL` set to the same HTTPS deployment origin
+- `CLIENT_URL` and `ADMIN_URL` both set to
+  `https://glad-skin-care-uuws.vercel.app`
 - `PAYFAST_MODE=sandbox`, `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`,
   `PAYFAST_PASSPHRASE`, and `PAYFAST_NOTIFY_URL` set to
-  `https://<deployment-host>/api/payments/payfast/itn`
+  `https://glad-skin-care-uuws.vercel.app/api/payments/payfast/itn`
 
 Vercel supplies `NODE_ENV=production`. The storefront and admin use same-origin
 API paths by default, so no `VITE_API_URL` is needed for this deployment. Apply
