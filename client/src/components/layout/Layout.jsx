@@ -13,7 +13,7 @@ export default function Layout() {
   }, [pathname, hash])
 
   return (
-    <div className={isOrderConfirmation ? 'app-shell app-shell--order-confirmation' : undefined}>
+    <div className={`app-shell${isOrderConfirmation ? ' app-shell--order-confirmation' : ''}`}>
       <Header />
       <main><Outlet /></main>
       <Footer compact={isOrderConfirmation} />
