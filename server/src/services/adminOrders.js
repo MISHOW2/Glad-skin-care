@@ -101,7 +101,7 @@ export function mapAdminOrder(row) {
     total: row.total,
     payment: {
       status: paymentStatus,
-      method: 'PayFast (Sandbox)',
+      method: process.env.PAYFAST_MODE === 'live' ? 'PayFast' : 'PayFast (Sandbox)',
       reference: row.paymentReference || row.orderReference,
       paidAt: row.paidAt
     },
@@ -113,7 +113,7 @@ export function mapAdminOrder(row) {
   }
 }
 
-export async function getAdminOrders(db = pool, { orderNumber, limit } = {}) {
+export async function getAdminOrders(db = pool, { orderNumber, limit, offset } = {}) {
   const parameters = []
   let where = ''
   if (orderNumber !== undefined) {
@@ -124,6 +124,10 @@ export async function getAdminOrders(db = pool, { orderNumber, limit } = {}) {
   if (limit !== undefined) {
     parameters.push(limit)
     limitClause = `LIMIT $${parameters.length}`
+  }
+  if (offset !== undefined) {
+    parameters.push(offset)
+    limitClause += ` OFFSET $${parameters.length}`
   }
 
   const { rows } = await db.query(`

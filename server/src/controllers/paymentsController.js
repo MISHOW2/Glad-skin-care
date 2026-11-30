@@ -79,9 +79,8 @@ export async function getOrderSummary(req, res) {
 export async function startRetryPayment(req, res) {
   const missingConfiguration = getMissingPayfastConfiguration()
   if (missingConfiguration.length > 0) {
-    return res.status(503).json({
-      error: `PayFast sandbox checkout is not configured. Set ${missingConfiguration.join(', ')} in server/.env.`
-    })
+    console.error(`PayFast checkout is not configured: ${missingConfiguration.join(', ')}`)
+    return res.status(503).json({ error: 'Checkout is temporarily unavailable.' })
   }
 
   const token = req.params.token

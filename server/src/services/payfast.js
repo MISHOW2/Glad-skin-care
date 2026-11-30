@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 
 const SANDBOX_PROCESS_URL = 'https://sandbox.payfast.co.za/eng/process'
 const SANDBOX_VALIDATE_URL = 'https://sandbox.payfast.co.za/eng/query/validate'
+const LIVE_PROCESS_URL = 'https://www.payfast.co.za/eng/process'
+const LIVE_VALIDATE_URL = 'https://www.payfast.co.za/eng/query/validate'
 const PAYMENT_FIELD_ORDER = [
   'merchant_id',
   'merchant_key',
@@ -33,39 +35,65 @@ const PAYMENT_FIELD_ORDER = [
   'payment_method'
 ]
 
+function isLiveMode() {
+  const mode = (process.env.PAYFAST_MODE || 'sandbox').trim().toLowerCase()
+  if (mode !== 'sandbox' && mode !== 'live') {
+    throw new Error('PAYFAST_MODE must be "sandbox" or "live".')
+  }
+  return mode === 'live'
+}
+
 function getConfig() {
-  const merchantId = process.env.PAYFAST_MERCHANT_ID || process.env.Merchant_id
-  const merchantKey = process.env.PAYFAST_MERCHANT_KEY || process.env.Merchant_key
+  const live = isLiveMode()
+  const merchantId = process.env.PAYFAST_MERCHANT_ID
+  const merchantKey = process.env.PAYFAST_MERCHANT_KEY
   if (!merchantId || !merchantKey) {
     throw new Error('PAYFAST_MERCHANT_ID and PAYFAST_MERCHANT_KEY are required.')
   }
 
-  const processUrl = process.env.PAYFAST_PROCESS_URL || process.env.Sandbox_url || SANDBOX_PROCESS_URL
-  if (processUrl !== SANDBOX_PROCESS_URL) {
-    throw new Error('Only the PayFast sandbox process URL is enabled for testing.')
+  const expectedProcessUrl = live ? LIVE_PROCESS_URL : SANDBOX_PROCESS_URL
+  const processUrl = process.env.PAYFAST_PROCESS_URL || expectedProcessUrl
+  if (processUrl !== expectedProcessUrl) {
+    throw new Error(live
+      ? 'PAYFAST_PROCESS_URL must be the PayFast live process URL when PAYFAST_MODE=live.'
+      : 'Only the PayFast sandbox process URL is enabled for testing.')
+  }
+
+  const passphrase = process.env.PAYFAST_PASSPHRASE || ''
+  if (live) {
+    if (process.env.NODE_ENV !== 'production') {
+      throw new Error('PAYFAST_MODE=live requires NODE_ENV=production.')
+    }
+    if (!passphrase) throw new Error('PAYFAST_PASSPHRASE is required in live mode.')
   }
 
   return {
     merchantId,
     merchantKey,
-    passphrase: process.env.PAYFAST_PASSPHRASE || '',
-    processUrl: SANDBOX_PROCESS_URL,
-    validateUrl: SANDBOX_VALIDATE_URL
+    passphrase,
+    processUrl: expectedProcessUrl,
+    validateUrl: live ? LIVE_VALIDATE_URL : SANDBOX_VALIDATE_URL
   }
 }
 
 export function getMissingPayfastConfiguration() {
   const missing = []
-  if (!process.env.PAYFAST_MERCHANT_ID && !process.env.Merchant_id) {
-    missing.push('PAYFAST_MERCHANT_ID')
+  let live = false
+  try {
+    live = isLiveMode()
+  } catch {
+    missing.push('PAYFAST_MODE must be sandbox or live')
   }
-  if (!process.env.PAYFAST_MERCHANT_KEY && !process.env.Merchant_key) {
-    missing.push('PAYFAST_MERCHANT_KEY')
+  if (!process.env.PAYFAST_MERCHANT_ID) missing.push('PAYFAST_MERCHANT_ID')
+  if (!process.env.PAYFAST_MERCHANT_KEY) missing.push('PAYFAST_MERCHANT_KEY')
+  const expectedProcessUrl = live ? LIVE_PROCESS_URL : SANDBOX_PROCESS_URL
+  if ((process.env.PAYFAST_PROCESS_URL || expectedProcessUrl) !== expectedProcessUrl) {
+    missing.push(live
+      ? 'PAYFAST_PROCESS_URL must be the live URL'
+      : 'PAYFAST_PROCESS_URL must be the sandbox URL')
   }
-  const processUrl = process.env.PAYFAST_PROCESS_URL || process.env.Sandbox_url || SANDBOX_PROCESS_URL
-  if (processUrl !== SANDBOX_PROCESS_URL) {
-    missing.push('PAYFAST_PROCESS_URL must be the sandbox URL')
-  }
+  if (live && !process.env.PAYFAST_PASSPHRASE) missing.push('PAYFAST_PASSPHRASE')
+  if (live && process.env.NODE_ENV !== 'production') missing.push('NODE_ENV must be production')
   return missing
 }
 

@@ -1,19 +1,51 @@
 const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace(/\/+$/, '')
 
-async function request(path, { method = 'GET', body, signal } = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    signal,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  })
-  const data = await response.json()
+const REQUEST_TIMEOUT_MS = 20000
 
-  if (!response.ok) {
-    throw new Error(data.error || `Request failed (${response.status})`)
+async function request(path, { method = 'GET', body, signal } = {}) {
+  const controller = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, REQUEST_TIMEOUT_MS)
+  const abortFromCaller = () => controller.abort()
+  if (signal) {
+    if (signal.aborted) controller.abort()
+    else signal.addEventListener('abort', abortFromCaller, { once: true })
   }
 
-  return data
+  try {
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      signal: controller.signal,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    })
+
+    let data = null
+    try {
+      data = await response.json()
+    } catch {
+      // Non-JSON body (for example a proxy error page).
+    }
+
+    if (!response.ok) {
+      throw new Error(typeof data?.error === 'string'
+        ? data.error
+        : response.status === 429
+          ? 'Too many requests. Please wait a moment and try again.'
+          : `Request failed (${response.status})`)
+    }
+    if (data === null) throw new Error('The server returned an unexpected response.')
+    return data
+  } catch (error) {
+    if (timedOut) throw new Error('The request timed out. Please check your connection and try again.')
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', abortFromCaller)
+  }
 }
 
 export async function getProducts(signal) {

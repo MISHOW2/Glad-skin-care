@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs'
 import { pool } from '../../db.js'
+import { auditFromRequest } from '../../services/auditLog.js'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -31,6 +32,9 @@ export async function updateSettings(req, res) {
     RETURNING notification_email AS "orderNotificationEmail"
   `, [email])
   if (!rows[0]) throw new Error('Settings record is missing.')
+  await auditFromRequest(req, 'settings_updated', 'settings', 'notification_email', {
+    orderNotificationEmail: rows[0].orderNotificationEmail
+  })
   return res.json(rows[0])
 }
 
@@ -81,5 +85,6 @@ export async function updatePassword(req, res) {
   } finally {
     client.release()
   }
+  await auditFromRequest(req, 'password_changed', 'admin_user', req.admin.id, {})
   return res.json({ message: 'Password changed.' })
 }

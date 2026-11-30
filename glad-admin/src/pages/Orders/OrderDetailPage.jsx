@@ -172,7 +172,7 @@ export default function OrderDetailPage() {
               <div><dt>Delivery option</dt><dd>{order.deliveryName}</dd></div>
               {order.courier && <div><dt>Courier</dt><dd>{order.courier}</dd></div>}
               {order.trackingNumber && <div><dt>Tracking number</dt><dd>{order.trackingNumber}</dd></div>}
-              {order.trackingUrl && (
+              {/^https:\/\//i.test(order.trackingUrl || '') && (
                 <div><dt>Tracking link</dt><dd><a href={order.trackingUrl} target="_blank" rel="noreferrer">Track order</a></dd></div>
               )}
             </dl>

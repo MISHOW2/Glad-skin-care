@@ -1,4 +1,5 @@
 import { pool } from '../../db.js'
+import { auditFromRequest } from '../../services/auditLog.js'
 
 const DELIVERY_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,79}$/i
 
@@ -76,6 +77,9 @@ export async function updateDeliveryOptions(req, res) {
     `)
     await client.query('COMMIT')
     transactionStarted = false
+    await auditFromRequest(req, 'delivery_options_updated', 'delivery_options', null, {
+      options: req.body.map((option) => ({ id: option.id, price: option.price, active: option.active }))
+    })
     return res.json(rows)
   } catch (error) {
     if (transactionStarted) await client.query('ROLLBACK')

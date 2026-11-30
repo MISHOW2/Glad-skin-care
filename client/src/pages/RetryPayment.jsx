@@ -36,7 +36,7 @@ export default function RetryPayment() {
       <h1>Try payment again</h1>
       {error
         ? <p role="alert">{error}</p>
-        : <p role="status">Preparing your secure PayFast sandbox checkout…</p>}
+        : <p role="status">Preparing your secure PayFast checkout…</p>}
       {error && <Link to="/contact" className="btn pill">Contact us</Link>}
     </div>
   )

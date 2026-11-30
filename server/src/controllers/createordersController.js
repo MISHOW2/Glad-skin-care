@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { pool } from '../db.js'
+import { validateOrderInput } from '../services/orderValidation.js'
 import {
   getMissingPayfastConfiguration,
   initializeTransaction
@@ -35,42 +36,14 @@ export async function generateOrderReference(client) {
 }
 
 export async function createOrder(req, res) {
-  const { items, deliveryId, contact, address } = req.body ?? {}
-  const isNonEmptyString = (value) => typeof value === 'string' && value.trim().length > 0
-
-  if (!Array.isArray(items) || items.length === 0 || !isNonEmptyString(deliveryId) ||
-      !contact || typeof contact !== 'object' || !address || typeof address !== 'object') {
-    return res.status(400).json({ error: 'Missing required fields' })
-  }
-  if (!isNonEmptyString(contact.email) || !isNonEmptyString(contact.phone)) {
-    return res.status(400).json({ error: 'Incomplete contact details' })
-  }
-  if (![
-    address.firstName,
-    address.lastName,
-    address.street,
-    address.suburb,
-    address.city,
-    address.postalCode,
-    address.province
-  ].every(isNonEmptyString)) {
-    return res.status(400).json({ error: 'Incomplete address' })
-  }
+  const validation = validateOrderInput(req.body)
+  if (validation.error) return res.status(400).json({ error: validation.error })
+  const { items, deliveryId, contact, address } = validation.value
 
   const missingConfiguration = getMissingPayfastConfiguration()
   if (missingConfiguration.length > 0) {
-    return res.status(503).json({
-      error: `PayFast sandbox checkout is not configured. Set ${missingConfiguration.join(', ')} in server/.env.`
-    })
-  }
-
-  for (const item of items) {
-    if (!item || typeof item !== 'object' || typeof item.id !== 'string' || !item.id) {
-      return res.status(400).json({ error: 'Invalid order item' })
-    }
-    if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 20) {
-      return res.status(400).json({ error: `Invalid quantity for ${item.id}` })
-    }
+    console.error(`PayFast checkout is not configured: ${missingConfiguration.join(', ')}`)
+    return res.status(503).json({ error: 'Checkout is temporarily unavailable.' })
   }
 
   const deliveryResult = await pool.query(

@@ -152,7 +152,7 @@ export default function Checkout() {
           <button type="submit" className="btn pill" disabled={!delivery || submitting}>
             {submitting ? 'Processing…' : 'Pay'}
           </button>
-          <small>You’ll be redirected to PayFast’s secure sandbox checkout.</small>
+          <small>You’ll be redirected to PayFast’s secure checkout.</small>
           {submitError && <p role="alert">{submitError}</p>}
         </aside>
       </form>

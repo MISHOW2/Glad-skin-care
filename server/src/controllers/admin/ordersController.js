@@ -2,6 +2,7 @@ import { pool } from '../../db.js'
 import { getOrderEmailData } from '../../services/orderPayments.js'
 import { getAdminOrderByNumber, getAdminOrders } from '../../services/adminOrders.js'
 import { sendDeliveredEmail, sendShippedEmail } from '../../services/emails.js'
+import { auditFromRequest } from '../../services/auditLog.js'
 
 const transitions = {
   packing: ['paid'],
@@ -19,7 +20,9 @@ function isHttpsUrl(value) {
 }
 
 export async function listOrders(req, res) {
-  return res.json(await getAdminOrders())
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 200)
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0)
+  return res.json(await getAdminOrders(pool, { limit, offset }))
 }
 
 export async function getOrder(req, res) {
@@ -134,6 +137,11 @@ export async function updateOrderStatus(req, res) {
   } finally {
     client.release()
   }
+
+  await auditFromRequest(req, 'order_status_changed', 'order', req.params.id, {
+    status: nextStatus,
+    ...(nextStatus === 'shipped' ? { courier, trackingNumber } : {})
+  })
 
   if (nextStatus === 'shipped' || nextStatus === 'delivered') {
     try {

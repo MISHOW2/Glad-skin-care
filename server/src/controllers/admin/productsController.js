@@ -1,4 +1,5 @@
 import { pool } from '../../db.js'
+import { auditFromRequest } from '../../services/auditLog.js'
 
 const PRODUCT_SELECT = `
   SELECT
@@ -106,6 +107,11 @@ export async function updateProduct(req, res) {
       req.params.id
     ])
     if (!rows[0]) return res.status(404).json({ error: 'Product not found.' })
+    await auditFromRequest(req, 'product_updated', 'product', req.params.id, {
+      name: rows[0].name,
+      price: rows[0].price,
+      visible: rows[0].visible
+    })
     return res.json(mapProduct(rows[0]))
   } catch (error) {
     if (error.code === '23505') return res.status(409).json({ error: 'A product with those details already exists.' })
@@ -128,5 +134,8 @@ export async function setProductVisibility(req, res) {
       active AS visible
   `, [body.visible, req.params.id])
   if (!rows[0]) return res.status(404).json({ error: 'Product not found.' })
+  await auditFromRequest(req, 'product_visibility_changed', 'product', req.params.id, {
+    visible: rows[0].visible
+  })
   return res.json(mapProduct(rows[0]))
 }

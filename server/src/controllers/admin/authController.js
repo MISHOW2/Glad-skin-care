@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { pool } from '../../db.js'
+import { auditFromRequest, logAdminAction } from '../../services/auditLog.js'
 import {
   createAdminSession,
   setAdminSessionCookie,
@@ -30,11 +31,13 @@ export async function login(req, res) {
   const hash = admin ? admin.passwordHash : await DUMMY_PASSWORD_HASH
   const passwordMatches = await bcrypt.compare(password, hash)
   if (!admin || !passwordMatches) {
+    await logAdminAction({ email, action: 'login_failed', ip: req.ip ?? null })
     return res.status(401).json({ error: 'Invalid email or password.' })
   }
 
   const token = await createAdminSession(admin.id)
   setAdminSessionCookie(res, token)
+  await logAdminAction({ adminId: admin.id, email: admin.email, action: 'login_success', ip: req.ip ?? null })
   return res.json({ user: publicAdmin(admin) })
 }
 
@@ -48,6 +51,7 @@ export async function logout(req, res) {
   await pool.query('DELETE FROM admin_sessions WHERE session_hash = $1', [
     req.adminSessionHash
   ])
+  await auditFromRequest(req, 'logout', 'admin_user', req.admin.id, {})
   clearAdminSessionCookie(res)
   return res.json({ ok: true })
 }

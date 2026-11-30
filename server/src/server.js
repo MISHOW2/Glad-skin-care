@@ -1,5 +1,7 @@
 import express from 'express'
 import cors from 'cors'
+import helmet from 'helmet'
+import rateLimit from 'express-rate-limit'
 import { pool } from './db.js'
 import productsRoutes from './routes/productsRoutes.js'
 import deliveryRoutes from './routes/deliveryRoutes.js'
@@ -8,7 +10,27 @@ import payfastRoutes from './routes/payfastRoutes.js'
 import paymentsRoutes from './routes/paymentsRoutes.js'
 import adminRoutes from './routes/admin/index.js'
 
+function assertProductionConfig() {
+  if (process.env.NODE_ENV !== 'production') return
+  const problems = []
+  for (const name of ['CLIENT_URL', 'ADMIN_URL', 'PAYFAST_NOTIFY_URL']) {
+    try {
+      if (new URL(process.env[name]).protocol !== 'https:') problems.push(`${name} must use https`)
+    } catch {
+      problems.push(`${name} must be a valid https URL`)
+    }
+  }
+  for (const name of ['DATABASE_URL', 'PAYFAST_MERCHANT_ID', 'PAYFAST_MERCHANT_KEY', 'PAYFAST_PASSPHRASE']) {
+    if (!process.env[name]) problems.push(`${name} is required`)
+  }
+  if (problems.length > 0) {
+    throw new Error(`Invalid production configuration: ${problems.join('; ')}`)
+  }
+}
+assertProductionConfig()
+
 const app = express()
+app.disable('x-powered-by')
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1)
 
 const adminUrl = process.env.ADMIN_URL ||
@@ -23,27 +45,62 @@ const allowedOrigins = new Set(
     .map((origin) => new URL(origin).origin)
 )
 
+function limiter(windowMs, limit, message) {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: message }
+  })
+}
+
+const apiLimiter = limiter(60 * 1000, 200, 'Too many requests. Please slow down.')
+const orderLimiter = limiter(15 * 60 * 1000, 10, 'Too many checkout attempts. Please try again later.')
+const retryLimiter = limiter(15 * 60 * 1000, 10, 'Too many payment retries. Please try again later.')
+
+function noStore(req, res, next) {
+  res.set('Cache-Control', 'no-store')
+  next()
+}
+
+app.use(helmet())
 app.use(cors({
   origin(origin, callback) {
     callback(null, Boolean(origin && allowedOrigins.has(origin)))
   },
   credentials: true
 }))
+
+// PayFast's server calls this route, so it is mounted before the IP rate limiter
+// and before express.json() (the signature needs the raw body).
 app.use('/api/payments/payfast', payfastRoutes)
-app.use(express.json())
+
+app.use('/api', apiLimiter)
+app.use(express.json({ limit: '50kb' }))
+app.use(['/api/admin', '/api/orders', '/api/payments'], noStore)
 
 app.use('/api/admin', adminRoutes)
 app.use('/api/products', productsRoutes)
 app.use('/api/delivery', deliveryRoutes)
-app.use('/api/orders', ordersRoutes)
+app.use('/api/orders', orderLimiter, ordersRoutes)
+app.use('/api/payments/retry', retryLimiter)
 app.use('/api/payments', paymentsRoutes)
 
 app.use('/api', (req, res) => res.status(404).json({ error: 'API route not found.' }))
 
 app.use((error, req, res, next) => {
-  console.error('API request failed:', error)
   if (res.headersSent) return next(error)
-  res.status(500).json({ error: 'Internal server error' })
+  const status = Number.isInteger(error.status) ? error.status : 500
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({ error: status === 413 ? 'Request too large.' : 'Invalid request.' })
+  }
+  console.error('API request failed:', error)
+  return res.status(500).json({ error: 'Internal server error' })
+})
+
+process.on('unhandledRejection', (reason) => {
+  console.error('Unhandled promise rejection:', reason)
 })
 
 async function start() {
@@ -57,7 +114,18 @@ async function start() {
   }
 
   const port = Number(process.env.PORT || 3000)
-  app.listen(port, () => console.log(`API on http://localhost:${port}`))
+  const server = app.listen(port, () => console.log(`API on http://localhost:${port}`))
+
+  for (const signal of ['SIGTERM', 'SIGINT']) {
+    process.on(signal, () => {
+      console.log(`${signal} received, shutting down.`)
+      const forceExit = setTimeout(() => process.exit(1), 10_000)
+      forceExit.unref()
+      server.close(() => {
+        pool.end().finally(() => process.exit(0))
+      })
+    })
+  }
 }
 
 start()
