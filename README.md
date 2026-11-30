@@ -36,6 +36,28 @@ npm run dev
 
 The client uses `http://localhost:3000/api` by default. Set `VITE_API_URL` to the API base URL (including `/api`) when deploying.
 
+## Deploy the services to Vercel
+
+Create a Vercel project with the repository root as its root directory. The root
+`vercel.json` builds the storefront (`/`), admin dashboard (`/admin`), and API
+(`/api`) as separate services on one deployment. The API routes are public;
+admin access is still protected by the admin login. No service bindings are
+needed because both browser apps call the API through `/api`.
+
+Configure these API environment variables in Vercel:
+
+- `DATABASE_URL` and `DATABASE_SSL=true` when required by your PostgreSQL provider
+- `CLIENT_URL` and `ADMIN_URL` set to the same HTTPS deployment origin
+- `PAYFAST_MODE=sandbox`, `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`,
+  `PAYFAST_PASSPHRASE`, and `PAYFAST_NOTIFY_URL` set to
+  `https://<deployment-host>/api/payments/payfast/itn`
+
+Vercel supplies `NODE_ENV=production`. The storefront and admin use same-origin
+API paths by default, so no `VITE_API_URL` is needed for this deployment. Apply
+the database migrations and create an admin account before testing checkout or
+the admin dashboard. Keep credentials in Vercel's server environment settings,
+not in frontend variables.
+
 ## Project data
 
 - Products and delivery options are read from PostgreSQL.

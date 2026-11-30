@@ -1,4 +1,5 @@
-const API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000/api').replace(/\/+$/, '')
+const defaultApiUrl = import.meta.env.DEV ? 'http://localhost:3000/api' : '/api'
+const API_BASE_URL = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/+$/, '')
 
 const REQUEST_TIMEOUT_MS = 20000
 
