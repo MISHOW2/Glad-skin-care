@@ -1,15 +1,7 @@
 // Tiny fetch wrapper used by every api/*.js module when VITE_USE_MOCK=false.
 
 export const USE_MOCK = import.meta.env.DEV && import.meta.env.VITE_USE_MOCK === 'true';
-const defaultApiUrl = import.meta.env.DEV
-  ? 'http://localhost:3000/api/admin'
-  : '/api/admin';
-const configuredApiUrl = (import.meta.env.VITE_API_URL || defaultApiUrl).replace(/\/+$/, '');
-export const API_URL = configuredApiUrl.endsWith('/api/admin')
-  ? configuredApiUrl
-  : configuredApiUrl.endsWith('/api')
-    ? `${configuredApiUrl}/admin`
-    : `${configuredApiUrl}/api/admin`;
+export const API_URL = '/api/admin';
 export const ASSET_URL = import.meta.env.VITE_ASSET_URL || '';
 
 // Pretend to be a network call in mock mode (so loading skeletons are visible).
@@ -42,7 +34,7 @@ export async function request(path, { method = 'GET', body, redirectOnUnauthoriz
     throw error;
   }
   if (invalidJson || data === null) {
-    const error = new Error('The API returned no JSON data. Check VITE_API_URL and the server route.');
+    const error = new Error('The API returned no JSON data. Check the API service and route.');
     error.status = response.status;
     throw error;
   }

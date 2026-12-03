@@ -31,6 +31,12 @@ assertProductionConfig()
 
 const app = express()
 app.disable('x-powered-by')
+
+// Log every request so you can see what reaches the server.
+app.use((req, res, next) => {
+  res.on('finish', () => console.log(`${req.method} ${req.originalUrl} -> ${res.statusCode}`))
+  next()
+})
 if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1)
 
 const adminUrl = process.env.ADMIN_URL ||
@@ -105,7 +111,11 @@ process.on('unhandledRejection', (reason) => {
 
 async function start() {
   try {
-    await pool.query('SELECT 1')
+    const { rows } = await pool.query(
+      "SELECT current_database() AS db, (SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public')::int AS tables"
+    )
+    const host = new URL(process.env.DATABASE_URL).host
+    console.log(`✅ Database connected: ${rows[0].db} on ${host} (${rows[0].tables} tables)`)
   } catch (error) {
     console.error('Database connection failed:', error)
     await pool.end()

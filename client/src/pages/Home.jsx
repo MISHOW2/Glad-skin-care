@@ -20,8 +20,23 @@ export default function Home() {
       <section id="shop" className="container">
         <h2 className="ruled">The Glad Skincare Range</h2>
         <p className="kicker">Handmade. Thoughtful. Real results.</p>
-        <ApiStatus loading={productsLoading} error={productsError}
-          onRetry={retryProducts} loadingMessage="Loading products…" />
+        {productsError && (
+          <ApiStatus loading={false} error={productsError} onRetry={retryProducts} />
+        )}
+        {productsLoading && (
+          <div className="grid product-skeleton-grid" role="status" aria-label="Loading products" aria-busy="true">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div className="product-skeleton-card" key={index} aria-hidden="true">
+                <div className="product-skeleton product-skeleton-image" />
+                <div className="product-skeleton product-skeleton-title" />
+                <div className="product-skeleton product-skeleton-description" />
+                <div className="product-skeleton product-skeleton-price" />
+                <div className="product-skeleton product-skeleton-button" />
+                <div className="product-skeleton product-skeleton-button" />
+              </div>
+            ))}
+          </div>
+        )}
         {!productsLoading && !productsError && (
           products.length > 0
             ? <div className="grid">{products.map((p) => <ProductCard key={p.id} product={p} />)}</div>

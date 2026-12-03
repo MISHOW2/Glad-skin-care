@@ -1,9 +1,10 @@
 # Glad Skincare: client + admin hardening patch
 
 ## Before you deploy (important)
-1. In BOTH `client/vercel.json` and `glad-admin/vercel.json`, replace `https://YOUR-API-DOMAIN`
-   in the Content-Security-Policy with your real API origin (e.g. https://api.yourshop.co.za).
-   If you leave it, the browser will block every API call and the site will look broken.
+1. Both apps use the same-origin `/api` route in production. Their
+   Content-Security-Policy therefore uses `connect-src 'self'`; no API hostname
+   is needed. During local development, Vite proxies `/api` to
+   `http://localhost:3000`.
 2. Deploy to a preview first and open the browser console. Any "Refused to ..." message means
    the CSP needs one more allowed origin.
 3. Not on Vercel? Set the same headers in your host's config (Render, Netlify, Cloudflare...).
@@ -33,8 +34,8 @@
 - Add Privacy Policy (POPIA), Terms & Conditions, Returns/Refund policy, and seller details
   (business name, address, contact, registration no.) and link them in the footer
 - Cookie/consent notice if you add analytics or marketing scripts
-- Host client, admin and API under the SAME parent domain (shop.x.co.za / admin.x.co.za / api.x.co.za)
-  so the admin session cookie works with SameSite=lax; avoid separate *.onrender.com / *.vercel.app domains
+- Keep the client, admin, and API on the same origin when possible so the admin
+  session cookie works with SameSite=lax.
 - Admin: MFA, and paging for the orders list (server now returns the latest 100 per request)
 - Build was NOT run here: the node_modules in the zip are Windows binaries and won't run in my sandbox.
   Run `npm run build` in client/ and glad-admin/ and click through checkout + admin once.

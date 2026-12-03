@@ -4,8 +4,9 @@
   "description": "",
   "main": "src/server.js",
   "scripts": {
+    "start": "node server.js",
     "dev": "nodemon --legacy-watch src/server.js",
-    "start": "node src/server.js",
+    
     "admin:create": "node scripts/create-admin.js",
     "tunnel:webhook:proxy": "node src/dev/webhookTunnelProxy.js",
     "test": "node --test"

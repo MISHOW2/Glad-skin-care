@@ -12,7 +12,10 @@ npm run dev
 
 Sample-data mode is opt-in during Vite development: set `VITE_USE_MOCK=true` in `.env` to use in-memory sample data. The default is `false`, and production builds always disable mock mode. Sample changes reset when the page is refreshed.
 
-For API mode, set `VITE_API_URL` to the admin API URL. The server defaults to `http://localhost:3000`, so the local admin API URL is `http://localhost:3000/api/admin`. Existing settings ending in `/api` are also extended to `/api/admin`.
+The admin uses the same-origin `/api/admin` path in development and production.
+Vite proxies local development API requests to `http://localhost:3000`; the
+production deployment routes `/api` to its API service. No live API hostname is
+hardcoded in the browser app.
 
 The admin app uses session cookies and restores the current session from `/auth/me`.
 Every admin API call includes credentials; no bearer token or user data is stored in

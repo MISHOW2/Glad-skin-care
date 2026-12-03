@@ -43,6 +43,18 @@ h3 { font-size: 1.35rem; }
 .card { display: flex; flex-direction: column; gap: .4rem; }
 .card img { border-radius: 6px; width: 100%; aspect-ratio: 256 / 199; object-fit: cover; }
 .card p { font-size: .9rem; flex: 1; }
+.product-skeleton-card { display: flex; flex-direction: column; gap: .6rem; }
+.product-skeleton { position: relative; overflow: hidden; border-radius: 6px; background: #eadfd6; }
+.product-skeleton::after { position: absolute; inset: 0; content: ''; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 55%), transparent); animation: product-skeleton-shimmer 1.4s infinite; }
+.product-skeleton-image { width: 100%; aspect-ratio: 256 / 199; }
+.product-skeleton-title { width: 76%; height: 1.5rem; }
+.product-skeleton-description { width: 94%; height: 2.5rem; }
+.product-skeleton-price { width: 38%; height: 1.25rem; }
+.product-skeleton-button { width: 100%; height: 2.6rem; }
+@keyframes product-skeleton-shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .product-skeleton::after { animation: none; }
+}
 
 .detail { display: grid; grid-template-columns: 1fr 1fr; gap: 3rem; align-items: start; }
 .detail > img { width: 100%; border-radius: 8px; }

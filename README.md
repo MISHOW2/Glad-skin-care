@@ -19,6 +19,10 @@ For an existing database, apply these migrations in order:
 1. `server/migrations/002-order-reference.sql`
 2. `server/migrations/003-payfast-payment.sql` (retained for databases that previously used PayFast)
 3. `server/migrations/004-paystack-orders-and-emails.sql`
+4. `server/migrations/005-admin-auth.sql`
+5. `server/migrations/006-order-snapshots.sql`
+6. `server/migrations/007-admin-audit-log.sql`
+7. `server/migrations/008-seed-catalog.sql`
 
 The additive migration preserves existing orders and payment-history columns. Its `payments` table keeps multiple provider attempts per order. `server/schema.sql` describes the complete schema for a new database.
 
@@ -34,7 +38,10 @@ npm install
 npm run dev
 ```
 
-The client uses `http://localhost:3000/api` by default. Set `VITE_API_URL` to the API base URL (including `/api`) when deploying.
+The browser uses the same-origin `/api` path in development and production.
+Vite proxies local development API requests to `http://localhost:3000`; the
+production deployment routes `/api` to its API service. No live API hostname is
+hardcoded in the browser app.
 
 ## Deploy the services to Vercel
 
@@ -48,16 +55,15 @@ Configure these API environment variables in Vercel:
 
 - `DATABASE_URL` and `DATABASE_SSL=true` when required by your PostgreSQL provider
 - `CLIENT_URL` and `ADMIN_URL` both set to
-  `https://glad-skin-care-uuws.vercel.app`
+  your production origin (for example, `https://<your-domain>`)
 - `PAYFAST_MODE=sandbox`, `PAYFAST_MERCHANT_ID`, `PAYFAST_MERCHANT_KEY`,
   `PAYFAST_PASSPHRASE`, and `PAYFAST_NOTIFY_URL` set to
-  `https://glad-skin-care-uuws.vercel.app/api/payments/payfast/itn`
+  `https://<your-domain>/api/payments/payfast/itn`
 
 Vercel supplies `NODE_ENV=production`. The storefront and admin use same-origin
-API paths by default, so no `VITE_API_URL` is needed for this deployment. Apply
-the database migrations and create an admin account before testing checkout or
-the admin dashboard. Keep credentials in Vercel's server environment settings,
-not in frontend variables.
+API paths by default. Apply the database schema and create an admin account
+before testing checkout or the admin dashboard. Keep credentials in Vercel's
+server environment settings, not in frontend variables.
 
 ## Project data
 
